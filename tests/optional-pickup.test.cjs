@@ -39,6 +39,8 @@ test('atomic owner installer is reapplicable and rolls back all fixture orders/a
 });
 
 test('successive anonymous kiosk intentions are distinct while retries retain one order',async()=>{
+ // The installer test above reinstalls the real clock; restore the local daytime fixture.
+ await db.exec('reset role');await db.exec(migration.replace("tm=now() at time zone 'Europe/Moscow';","tm=date_trunc('day',now() at time zone 'Europe/Moscow')+interval '15 hours';"));
  await buyer();const firstPayload={...payload('pickup','asap'),clientIntent:randomUUID()},request=randomUUID();const first=await create(firstPayload,request);assert.deepEqual(await create(firstPayload,request),first);const second=await create({...firstPayload,clientIntent:randomUUID()});assert.notEqual(second.id,first.id);assert.equal((await db.query('select count(*)::int n from public.orders')).rows[0].n,2);
 });
 test('failed owner self-check rolls back the migration rather than leaving a false capability marker',async()=>{

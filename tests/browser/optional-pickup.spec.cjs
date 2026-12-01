@@ -65,6 +65,10 @@ for(const surface of ['site','kiosk'])for(const kind of ['pickup','delivery'])fo
  }
  const order=await serial(async()=>{await role(buyer);return (await db.query('select * from public.orders')).rows[0];});expect(order).toBeTruthy();expect(order.name).toBe(kind==='pickup'&&surface==='site'?'':'Клиент');expect(order.phone).toBe(kind==='pickup'&&surface==='site'?'':'+70000000000');if(surface==='kiosk')expect(order.request_id).toBe(await frame.evaluate(()=>window.failedRequest));if(timing==='preorder'){expect(order.requested_time).toBe('18:30:00');expect(order.requested_date.toISOString().slice(0,10)).toBe(date);}
  if(surface==='site')await expect.poll(()=>frame.evaluate(()=>window.__ymCalls?.filter(x=>x[2]==='mm_order_submitted').length||0)).toBe(1);else await expect(frame.locator('script[src*="mc.yandex.ru/metrika"]')).toHaveCount(0);
+
+ if(surface==='site'){
+  const history=await frame.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('mm-order-history-v1:')).map(k=>JSON.parse(localStorage.getItem(k))));expect(history).toHaveLength(1);expect(history[0]).toMatchObject({number:order.number,fulfillment:kind,timing,delivery:Number(order.delivery),total:Number(order.total)});expect(history[0]).not.toHaveProperty('phone');expect(history[0]).not.toHaveProperty('name');expect(history[0]).not.toHaveProperty('address');expect(history[0]).not.toHaveProperty('comment');if(timing==='preorder')expect(history[0]).toMatchObject({requestedDate:date,requestedTime:'18:30'});
+ }else{expect(await frame.evaluate(()=>typeof window.MMOrderHistory)).toBe('undefined');await expect(frame.locator('#mm-history-open')).toHaveCount(0);}
  const kitchen=await context.newPage();await kitchen.goto('/kitchen/');const card=kitchen.locator('.card').filter({has:kitchen.getByRole('heading',{name:new RegExp('Заказ №'+order.number+' ·')})});await expect(card).toBeVisible();if(kind==='pickup')await expect(card.locator('a[href^="tel:"]')).toHaveCount(surface==='kiosk'?1:0);
  await card.getByRole('button',{name:timing==='preorder'?'Принять':'15 минут',exact:true}).click();await expect(frame.locator('#status')).toContainText(timing==='preorder'?'ВАШ ПРЕДЗАКАЗ ПРИНЯТ!':'ВАШ ЗАКАЗ ПРИНЯТ!');if(timing==='preorder')await expect(frame.locator('#status')).toContainText('18:30');
  if(surface==='site'){expect(await frame.evaluate(()=>__ymCalls.some(x=>x[2]==='mm_'+(isPreorder()?'preorder_':'')+method()+'_order'))).toBe(true);await expect.poll(()=>frame.evaluate(()=>window.__ymCalls.filter(x=>x[2]==='mm_order_confirmed').length)).toBe(1);const g=await frame.evaluate(()=>__ymCalls.find(x=>x[2]==='mm_order_confirmed')[3]);expect(g.order_price).toBe(Number(order.total));expect(g.payment_status).toBe('not_verified');expect(await frame.evaluate(()=>dataLayer.some(x=>x.ecommerce?.purchase))).toBe(false);}
@@ -78,6 +82,9 @@ for(const surface of ['site','kiosk'])for(const kind of ['pickup','delivery'])fo
  }
  if(surface==='kiosk'&&kind==='pickup'&&timing==='asap'){
   await page.clock.install();
+  // Finish the status panel's smooth scroll before measuring inactivity.
+  await frame.evaluate(()=>{document.documentElement.style.scrollBehavior='auto';window.scrollTo({top:scrollY,behavior:'instant'});});
+  await page.waitForTimeout(100);
   await page.evaluate(()=>document.dispatchEvent(new Event('keydown')));
   await page.clock.fastForward(119000);
   await expect(page.locator('#splash')).toHaveClass('open');

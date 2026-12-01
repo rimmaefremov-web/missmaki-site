@@ -82,6 +82,8 @@ if(window.MM?.enabled){
   const result=await MM.rpc('create_order',{p_request:requestId,p:payload});
   if(result?.ok!==true||typeof result.id!=='string'||!result.id||!Number.isSafeInteger(Number(result.number))||Number(result.number)<1)throw Error('Сервер не подтвердил сохранение заказа. Повторите отправку с прежней корзиной.');
   analytics('submitted',requestId,payload.fulfillment,payload.timing);
+  try{window.MMOrderHistory?.record({number:Number(result.number),createdAt:new Date().toISOString(),fulfillment:payload.fulfillment,timing:payload.timing,requestedDate:payload.requestedDate,requestedTime:payload.requestedTime,items:payload.items.map(({sku,price,quantity})=>({sku,price,quantity})),delivery:payload.delivery,total:payload.total,birthdayGift:payload.birthdayGift===true});}catch(e){}
+
   localStorage.removeItem('mm-pending-submission');
   return result;
   }catch(e){lastSubmissionError=MMCompat.message(e);if(!lastOrder)waitState(false);throw e;}
