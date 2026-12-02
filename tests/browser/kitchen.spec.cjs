@@ -46,9 +46,9 @@ test('lost order response restores checkout after reload and reuses request ID',
  const calls=await page.evaluate(()=>window.__fake.calls.filter(c=>c.name==='create_order'));expect(calls[0].args.p_request).toBe(request);
 });
 
-test('bundled SDK loads locally without a foreign CDN',async({page})=>{
+test('bundled SDK loads locally without a foreign CDN',async({page,baseURL})=>{
  await page.route('**/shared/config.js',r=>r.fulfill({contentType:'application/javascript',body:'window.MISSMAKI_CONFIG={enabled:false};'}));
- const external=[];page.on('request',r=>{if(!r.url().startsWith('http://127.0.0.1:4173'))external.push(r.url());});
+ const origin=new URL(baseURL).origin,external=[];page.on('request',r=>{if(new URL(r.url()).origin!==origin)external.push(r.url());});
  await page.goto('/kitchen/');await expect(page.locator('#error')).toContainText('ещё не подключена');
  expect(await page.evaluate(()=>typeof window.supabase?.createClient)).toBe('function');expect(external).toEqual([]);
 });
