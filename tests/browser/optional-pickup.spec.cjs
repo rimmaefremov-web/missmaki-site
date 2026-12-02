@@ -6,7 +6,7 @@ async function role(id){await db.exec('reset role');await db.query("select set_c
 test.beforeEach(async({context})=>{await context.addInitScript(()=>Object.defineProperty(crypto,'randomUUID',{value:undefined,configurable:true}));});
 test.beforeAll(async()=>{
  db=new PGlite();await db.exec("create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key);create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;grant usage on schema auth to anon,authenticated;grant execute on function auth.uid() to anon,authenticated;create publication supabase_realtime;");
- for(const file of ['001_kitchen.sql','002_catalog.sql','004_review_moderation_idempotency.sql','007_backup_and_test_records.sql','008_pickup_cells.sql','009_optional_pickup_contacts.sql'])await db.exec(fs.readFileSync('supabase/migrations/'+file,'utf8').replace("tm=now() at time zone 'Europe/Moscow';","tm=date_trunc('day',now() at time zone 'Europe/Moscow')+interval '15 hours';"));
+ for(const file of ['001_kitchen.sql','002_catalog.sql','004_review_moderation_idempotency.sql','007_backup_and_test_records.sql','008_pickup_cells.sql','009_optional_pickup_contacts.sql','010_flexible_phone.sql'])await db.exec(fs.readFileSync('supabase/migrations/'+file,'utf8').replace("tm=now() at time zone 'Europe/Moscow';","tm=date_trunc('day',now() at time zone 'Europe/Moscow')+interval '15 hours';"));
  await db.query('insert into auth.users values($1)',[S]);await db.query("insert into public.staff values($1,'admin')",[S]);date=(await db.query("select ((now() at time zone 'Europe/Moscow')::date+1)::text d")).rows[0].d;
 });test.afterAll(()=>db?.close());
 async function connect(context,buyer){
@@ -22,7 +22,7 @@ async function connect(context,buyer){
  await context.route('**/shared/vendor/supabase.js',r=>r.fulfill({contentType:'application/javascript',body:`window.supabase={createClient:()=>{const staff=location.pathname.startsWith('/kitchen');return {auth:{getSession:async()=>({data:{session:{user:{id:'fixture'}}}}),onAuthStateChange(){},signOut:async()=>({})},rpc:(name,args)=>window.__checkoutRpc(staff,name,args),from(table){let filters=[],start=0,end=99,single=false;const q={select(){return q;},eq(k,v){filters.push([k,v]);return q;},order(){return q;},range(a,b){start=a;end=b;return q;},limit(n){end=n-1;return q;},maybeSingle(){single=true;return q;},then(resolve,reject){return window.__checkoutRead(staff,table,filters,start,end).then(r=>{if(single&&r.data)r.data=r.data[0]||null;return r;}).then(resolve,reject);}};return q;},channel(){const c={on(){return c;},subscribe(f){setTimeout(()=>f('SUBSCRIBED'),0);return c;}};return c;},removeChannel(){}};}};`}));
 }
 for(const surface of ['site','kiosk'])for(const kind of ['pickup','delivery'])for(const timing of ['asap','preorder'])test(`${surface}: ${kind}/${timing}, contacts, persisted kitchen order and automatic decisions`,async({page,context})=>{
- test.setTimeout(45000);const buyer=randomUUID();await serial(async()=>{await db.exec('reset role');await db.query('insert into auth.users values($1)',[buyer]);});await connect(context,buyer);
+ test.setTimeout(45000);const phoneInput=timing==='preorder'?'000 000-00-00':'+7\u00a0000\u202f000\u201100\u201100';const buyer=randomUUID();await serial(async()=>{await db.exec('reset role');await db.query('insert into auth.users values($1)',[buyer]);});await connect(context,buyer);
  if(surface==='kiosk')await context.addInitScript(()=>{if(window===window.top){
   localStorage.setItem('mm-pending-submission',JSON.stringify({payload:{name:'Предыдущий клиент',phone:'+70001111111'}}));
   localStorage.setItem('missmaki-active-order','old-order');
@@ -39,7 +39,7 @@ for(const surface of ['site','kiosk'])for(const kind of ['pickup','delivery'])fo
  if(surface==='site')await expect(frame.locator('#yandex_rtb_R-A-20513421-1')).toHaveClass(/ad-filled/);else await expect(frame.locator('script[src="https://yandex.ru/ads/system/context.js"]')).toHaveCount(0);
  await frame.evaluate(({kind,timing,date})=>{isOpen=()=>true;add(1);document.querySelector(`input[name=fulfillment][value=${kind}]`).checked=true;setMethod();document.querySelector(`input[name=orderTiming][value=${timing}]`).checked=true;updateTiming();if(timing==='preorder'){document.getElementById('preorder-date').value=date;refreshSlots();document.getElementById('preorder-time').value='18:30';}updateHours();if(kind==='delivery'){document.getElementById('area').selectedIndex=1;document.getElementById('address').value='Тестовый адрес';}},{kind,timing,date});
  expect(await frame.locator('#name').getAttribute('aria-required')).toBe(String(kind==='delivery'));expect(await frame.locator('#phone').getAttribute('aria-required')).toBe(String(kind==='delivery'));
- if(kind==='delivery'){const dialog=page.waitForEvent('dialog');const attempt=frame.evaluate(()=>checkout());const d=await dialog;expect(d.message()).toContain('Укажите имя, телефон');await d.accept();await attempt;expect(await serial(async()=>{await db.exec('reset role');return (await db.query('select count(*)::int n from public.orders where customer_id=$1',[buyer])).rows[0].n;})).toBe(0);await frame.locator('#name').fill('Клиент');await frame.locator('#phone').fill('+70000000000');}
+ if(kind==='delivery'){await frame.evaluate(()=>checkout());await expect(frame.locator('#phone-error')).toHaveText('Пожалуйста, введите не менее 10 цифр номера телефона');expect(await serial(async()=>{await db.exec('reset role');return (await db.query('select count(*)::int n from public.orders where customer_id=$1',[buyer])).rows[0].n;})).toBe(0);await frame.locator('#name').fill('Клиент');await frame.locator('#phone').fill(phoneInput);}
  if(surface==='kiosk'){
   await frame.locator('#comment').fill('Вымышленный комментарий');
   if(kind==='pickup'){await frame.locator('#name').fill('Клиент');await frame.locator('#phone').fill('+70000000000');}
@@ -50,7 +50,7 @@ for(const surface of ['site','kiosk'])for(const kind of ['pickup','delivery'])fo
   await frame.locator('#send').press('Enter');
   await expect(frame.locator('#status')).toContainText('Тестовая ошибка отправки');
   await expect(frame.locator('#name')).toHaveValue('Клиент');
-  await expect(frame.locator('#phone')).toHaveValue('+70000000000');
+  await expect(frame.locator('#phone')).toHaveValue(kind==='delivery'?phoneInput:'+70000000000');
   await expect(frame.locator('#comment')).toHaveValue('Вымышленный комментарий');
   await expect(frame.locator('#cart button')).toHaveCount(2);
   expect(await page.evaluate(()=>localStorage.getItem('mm-pending-submission'))).toBeNull();
@@ -63,7 +63,7 @@ for(const surface of ['site','kiosk'])for(const kind of ['pickup','delivery'])fo
   await expect(frame.locator('#cart button')).toHaveCount(0);
   expect(await frame.evaluate(()=>[localStorage.getItem('mm-pending-submission'),localStorage.getItem('missmaki-active-order'),localStorage.getItem('mm-pickup-intent'),sessionStorage.getItem('missmaki-pending-order')])).toEqual([null,null,null,null]);
  }
- const order=await serial(async()=>{await role(buyer);return (await db.query('select * from public.orders')).rows[0];});expect(order).toBeTruthy();expect(order.name).toBe(kind==='pickup'&&surface==='site'?'':'Клиент');expect(order.phone).toBe(kind==='pickup'&&surface==='site'?'':'+70000000000');if(surface==='kiosk')expect(order.request_id).toBe(await frame.evaluate(()=>window.failedRequest));if(timing==='preorder'){expect(order.requested_time).toBe('18:30:00');expect(order.requested_date.toISOString().slice(0,10)).toBe(date);}
+ const order=await serial(async()=>{await role(buyer);return (await db.query('select * from public.orders')).rows[0];});expect(order).toBeTruthy();expect(order.name).toBe(kind==='pickup'&&surface==='site'?'':'Клиент');expect(order.phone).toBe(kind==='pickup'?(surface==='site'?'':'+70000000000'):phoneInput);if(surface==='kiosk')expect(order.request_id).toBe(await frame.evaluate(()=>window.failedRequest));if(timing==='preorder'){expect(order.requested_time).toBe('18:30:00');expect(order.requested_date.toISOString().slice(0,10)).toBe(date);}
  if(surface==='site')await expect.poll(()=>frame.evaluate(()=>window.__ymCalls?.filter(x=>x[2]==='mm_order_submitted').length||0)).toBe(1);else await expect(frame.locator('script[src*="mc.yandex.ru/metrika"]')).toHaveCount(0);
 
  if(surface==='site'){

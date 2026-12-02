@@ -2,7 +2,8 @@
 <script src="shared/ads.js" defer></script>
 <!-- Yandex.Metrika counter: separate consent, no noscript tracking -->
 <script src="shared/analytics.js" defer></script>
-<script src="shared/order-history.js" defer></script><script src="shared/compat.js"></script><link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon.ico">
+<script src="shared/order-history.js" defer></script>
+<script src="shared/phone.js?v=010" defer></script><script src="shared/compat.js"></script><link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon.ico">
 <link rel="icon" type="image/png" sizes="48x48" href="/missmaki-favicon-48.png">
 <link rel="icon" type="image/png" sizes="96x96" href="/missmaki-favicon-96.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/missmaki-favicon-192.png">
@@ -142,8 +143,9 @@ async function checkoutOnce(){
  const name=document.getElementById('name').value.trim(),phone=document.getElementById('phone').value.trim(),area=document.getElementById('area').value,address=document.getElementById('address').value.trim(),comment=document.getElementById('comment').value.trim();
  const snapshot=Object.values(cart).map(x=>({...x}));const birthdayGift=!!document.getElementById('birthday-check')?.checked;
  if(!snapshot.length)return alert('Корзина пуста');if(birthdayGift&&totals().subtotal<1000)return alert('Подарочный ролл доступен при заказе от 1 000 ₽');
+ if(window.MMPhone&&!MMPhone.checkField())return;
  if(method()==='delivery'&&(!name||!phone||!area||!address))return alert('Укажите имя, телефон, район и адрес');
- if(name.length>100||phone.length>50||address.length>300||comment.length>500)return alert('Сократите данные заказа');
+ if(name.length>100||address.length>300||comment.length>500)return alert('Сократите данные заказа');
  if(isPreorder()&&!window.MM?.enabled){try{const slot=await jsonpGet({action:'availability',date:document.getElementById('preorder-date').value,time:document.getElementById('preorder-time').value});if(!slot.ok)return alert('Не удалось проверить время предзаказа');if(!slot.available){checkSelectedSlot();return alert('Выбранное время уже занято. Выберите свободное время.')}}catch(e){return alert('Не удалось проверить свободное время. Повторите попытку.')}}
  const {subtotal,delivery,total}=totals(),button=document.getElementById('send'),status=document.getElementById('status');
  busy=true;button.disabled=true;button.textContent='Отправляем...';status.textContent='';
@@ -220,4 +222,4 @@ async function submitReview(event){
  status.textContent='Приём отзывов пока настраивается. Пожалуйста, попробуйте позже.';
  return false;
 }
-</script><script src="shared/customer.js" defer></script><footer style="max-width:780px;margin:0 auto;padding:0 18px 24px;text-align:center"><p style="max-width:680px;margin:14px auto;color:#888;font-size:12px;line-height:1.5">Изображения на сайте носят иллюстративный характер. Фактический внешний вид и оформление готовых блюд могут отличаться от представленных изображений.</p></footer></body></html>
+</script><script src="shared/customer.js?v=010" defer></script><footer style="max-width:780px;margin:0 auto;padding:0 18px 24px;text-align:center"><p style="max-width:680px;margin:14px auto;color:#888;font-size:12px;line-height:1.5">Изображения на сайте носят иллюстративный характер. Фактический внешний вид и оформление готовых блюд могут отличаться от представленных изображений.</p></footer></body></html>
