@@ -19,6 +19,7 @@ create table if not exists missmaki_guard.print_jobs(
  device uuid,actor uuid,claim uuid,reason text, retry_of uuid references missmaki_guard.print_jobs(id)
 );
 create unique index if not exists one_automatic_print on missmaki_guard.print_jobs(order_id,kind) where automatic;
+create index if not exists print_jobs_order on missmaki_guard.print_jobs(order_id,created_at desc);
 create index if not exists print_jobs_queue on missmaki_guard.print_jobs(status,created_at);
 create index if not exists gifts_expiry on missmaki_guard.gifts(expires_at) where deleted_at is null;
 alter table missmaki_guard.gifts enable row level security;
@@ -27,7 +28,7 @@ alter table missmaki_guard.print_config enable row level security;
 revoke all on missmaki_guard.gifts,missmaki_guard.print_jobs,missmaki_guard.print_config from public,anon,authenticated;
 
 create or replace function public.gift_capabilities() returns jsonb language sql stable security definer set search_path='' as $$
- select jsonb_build_object('version',11,'enabled',enabled and coalesce(last_cleanup>now()-interval '30 minutes',false),'printingEnabled',enabled,'cleanupConfirmed',coalesce(last_cleanup>now()-interval '30 minutes',false),'maxMessage',200,'maxWidth',576,'maxHeight',1536,'maxBytes',110592) from missmaki_guard.print_config where singleton
+ select jsonb_build_object('version',11,'enabled',enabled and coalesce(last_cleanup>now()-interval '30 minutes',false) and pg_database_size(current_database())<94371840,'printingEnabled',enabled,'storageAvailable',pg_database_size(current_database())<94371840,'cleanupConfirmed',coalesce(last_cleanup>now()-interval '30 minutes',false),'maxMessage',200,'maxWidth',576,'maxHeight',1536,'maxBytes',110592) from missmaki_guard.print_config where singleton
 $$;
 create or replace function public.print_setup(p_device uuid,p_enabled boolean) returns void language plpgsql security definer set search_path='' as $$
 begin
@@ -50,6 +51,7 @@ begin
   raise exception 'Предыдущая отправка ещё не подтверждена. Добавьте то же фото и послание заново; новый заказ без подарка не создан';
  end if;
  if not exists(select 1 from missmaki_guard.print_config where singleton and enabled and last_cleanup>now()-interval '30 minutes') then raise exception 'Подарки временно недоступны. Уберите подарок или попробуйте позже';end if;
+ if pg_database_size(current_database())>=94371840 then raise exception 'Подарки временно недоступны. Уберите подарок — обычный заказ можно отправить';end if;
  if jsonb_typeof(p_gift) is distinct from 'object' or octet_length(p_gift::text)>152000 then raise exception 'Подарок слишком большой';end if;
  if jsonb_typeof(p_gift->'message') is distinct from 'string' then raise exception 'Проверьте послание';end if;
  msg=p_gift->>'message';if char_length(msg)>200 then raise exception 'Послание — не более 200 символов';end if;
@@ -188,5 +190,5 @@ do $$begin
  if has_table_privilege('authenticated','missmaki_guard.gifts','SELECT') or has_table_privilege('anon','missmaki_guard.gifts','INSERT') or has_function_privilege('anon','public.gift_preview(uuid)','EXECUTE') then raise exception '011: selfChecks failed — права доступа';end if;
 end$$;
 notify pgrst,'reload schema';
-select jsonb_build_object('installed',true,'migration','011','selfChecks','passed','enabled',(select enabled from missmaki_guard.print_config where singleton),'cleanupScheduler',to_regprocedure('cron.schedule(text,text,text)') is not null) as result;
+select jsonb_build_object('installed',true,'migration','011','selfChecks','passed','enabled',(select enabled from missmaki_guard.print_config where singleton),'databaseBytes',pg_database_size(current_database()),'cleanupScheduler',to_regprocedure('cron.schedule(text,text,text)') is not null) as result;
 commit;

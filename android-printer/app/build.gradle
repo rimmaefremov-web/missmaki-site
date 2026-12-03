@@ -2,8 +2,27 @@ plugins { id 'com.android.application' }
 android {
  namespace 'ru.missmaki.kitchenprinter'
  compileSdk 35
+ signingConfigs {
+  permanent {
+   if(System.getenv('MISSMAKI_SIGNING_STORE')) {
+    storeFile file(System.getenv('MISSMAKI_SIGNING_STORE'))
+    storePassword System.getenv('MISSMAKI_SIGNING_PASSWORD')
+    keyAlias System.getenv('MISSMAKI_SIGNING_ALIAS')
+    keyPassword System.getenv('MISSMAKI_SIGNING_PASSWORD')
+    storeType 'PKCS12'
+   }
+  }
+ }
  buildFeatures { buildConfig true }
  buildTypes {
+  release {
+   applicationIdSuffix '.production'
+   signingConfig signingConfigs.permanent
+   debuggable false
+   jniDebuggable false
+   minifyEnabled false
+   manifestPlaceholders = [appLabel: 'MissMaki Кухня']
+  }
   debug { debuggable false; jniDebuggable false }
   photoTest {
    initWith debug
@@ -16,7 +35,7 @@ android {
   }
  }
  testBuildType 'photoTest'
- defaultConfig { applicationId 'ru.missmaki.kitchenprinter'; testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'; minSdk 26; targetSdk 35; versionCode 3; versionName '0.3-test'; buildConfigField 'boolean', 'PHOTO_TEST', 'false'; manifestPlaceholders = [appLabel: 'MissMaki Кухня — печать'] }
+ defaultConfig { applicationId 'ru.missmaki.kitchenprinter'; testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'; minSdk 26; targetSdk 35; versionCode 100; versionName '1.0.0'; buildConfigField 'boolean', 'PHOTO_TEST', 'false'; manifestPlaceholders = [appLabel: 'MissMaki Кухня — печать'] }
 }
 
 def printerAssets = layout.buildDirectory.dir('generated/printerAssets')
@@ -42,4 +61,14 @@ dependencies {
  androidTestImplementation 'androidx.test:rules:1.6.1'
  androidTestImplementation 'androidx.test.ext:junit:1.2.1'
  androidTestImplementation 'androidx.test.espresso:espresso-intents:3.6.1'
+}
+
+tasks.configureEach { task ->
+ if(task.name == 'preReleaseBuild') {
+ doFirst {
+  if(!System.getenv('MISSMAKI_SIGNING_STORE') || !System.getenv('MISSMAKI_SIGNING_PASSWORD') || !System.getenv('MISSMAKI_SIGNING_ALIAS')) {
+   throw new GradleException('Permanent signing is required: configure MISSMAKI_ANDROID_SIGNING_V1; unsigned production APK is not allowed.')
+  }
+ }
+}
 }

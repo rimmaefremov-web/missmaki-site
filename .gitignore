@@ -12,3 +12,10 @@ android-printer/**/build/
 android-printer/local.properties
 *.keystore
 *.jks
+
+*.p12
+android-printer/signing/private/
+MISSMAKI_ANDROID_SIGNING_V1.txt
+
+*.apk
+__pycache__/

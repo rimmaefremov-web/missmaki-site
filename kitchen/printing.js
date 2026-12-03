@@ -26,7 +26,7 @@
  }
  function bytes(c,{feedLines=3}={}){if(!Number.isInteger(feedLines)||feedLines<0||feedLines>3)throw Error('Проверьте подачу бумаги');const chunks=[new Uint8Array([27,64,27,97,1])];let len=5;for(let y=0;y<c.height;y+=1536){const h=Math.min(1536,c.height-y),d=c.getContext('2d').getImageData(0,y,576,h);const part=T.raster(T.dither(d.data,576,h),576,h);chunks.push(part);len+=part.length;}const end=new Uint8Array(feedLines+4);end.fill(10,0,feedLines);end.set([29,86,66,0],feedLines);chunks.push(end);len+=end.length;const out=new Uint8Array(len);let i=0;for(const b of chunks){out.set(b,i);i+=b.length;}return out;}
  async function finish(j,status){try{await MM.rpc('print_result',{p_job:j.id,p_claim:j.claim,p_status:status});}finally{busy=false;}}
- async function pump(){if(!enabled||!active||busy||!native()||document.hidden)return;busy=true;let j;try{j=await MM.rpc('print_claim',{p_device:device(),p_job:null,p_manual:false});if(!j){busy=false;return;}const data=bytes(receipt(j.payload));pending.set(j.id,j);MissMakiPrinter.send(j.id,j.claim,T.base64(data));}catch(e){if(j)await finish(j,'unknown').catch(()=>{});else busy=false;}}
+ async function pump(){if(!enabled||!active||busy||!native()||document.hidden)return;busy=true;let j;try{j=await MM.rpc('print_claim',{p_device:device(),p_job:null,p_manual:false});if(!j){busy=false;return;}const data=bytes(receipt(j.payload),{feedLines:j.payload.kind==='gift'?0:3});pending.set(j.id,j);MissMakiPrinter.send(j.id,j.claim,T.base64(data));}catch(e){if(j)await finish(j,'unknown').catch(()=>{});else busy=false;}}
  const pending=new Map();
  window.MMPrinting={get version(){return version;},stop(){epoch++;active=false;overview={gifts:[],jobs:[]};version++;},async refresh(orders){
    if(refreshing)return;refreshing=true;const generation=epoch;
@@ -46,7 +46,7 @@
     if(kind==='preorder'&&o.timing!=='preorder'||kind==='gift'&&(!gift||gift.deleted))continue;
     const queued=jobs.find(j=>j.kind===kind&&j.status==='queued'),inFlight=jobs.some(j=>j.kind===kind&&j.status==='claimed');
     if(queued&&!native())action('Передать '+(kind==='gift'?'подарок':'предзаказ')+' в RawBT',async()=>{
-     const j=await MM.rpc('print_claim',{p_device:device(),p_job:queued.id,p_manual:true});if(!j)throw Error('Задание уже забрал другой планшет');const data=bytes(receipt(j.payload));
+     const j=await MM.rpc('print_claim',{p_device:device(),p_job:queued.id,p_manual:true});if(!j)throw Error('Задание уже забрал другой планшет');const data=bytes(receipt(j.payload),{feedLines:j.payload.kind==='gift'?0:3});
      const a=text('a','Нажмите здесь для отправки в RawBT');a.href='intent:base64,'+T.base64(data)+'#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;';a.onclick=()=>{a.remove();finish(j,'unknown').catch(()=>{});};box.append(a);status.textContent='Ожидается нажатие ссылки. RawBT не подтверждает физическую печать.';
     });
     if(!queued&&!inFlight)action(kind==='gift'?'Повторить печать подарка':'Повторить печать предзаказа',async()=>{if(!confirm('Проверьте принтер: предыдущее задание могло напечататься. Создать повторную печать?'))return;await MM.rpc('print_retry',{p_order:o.id,p_kind:kind});status.textContent='Повторное задание создано. Обновите список.';});

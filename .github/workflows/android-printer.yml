@@ -1,7 +1,7 @@
 name: Android printer test APK
 on:
   push:
-    paths: ['android-printer/**', '.github/workflows/android-printer.yml', 'shared/thermal.js', 'shared/compat.js', 'kitchen/printing.js', 'shared/tiff-worker.js', 'shared/vendor/heic2any.js*', 'shared/vendor/UTIF.js*', 'shared/vendor/pako.js*']
+    paths: ['android-printer/**', '.github/workflows/android-printer.yml', 'shared/thermal.js', 'shared/compat.js', 'kitchen/printing.js', 'shared/tiff-worker.js', 'shared/vendor/heic2any.js*', 'shared/vendor/UTIF.js*', 'shared/vendor/pako.js*', 'scripts/prepare-android-signing.py', 'scripts/verify-release-apk.py']
   workflow_dispatch:
 permissions:
   contents: read
@@ -48,6 +48,28 @@ jobs:
           name: MissMaki-Photo-Test-APK
           path: android-printer/app/build/outputs/apk/photoTest/*.apk
           retention-days: 30
+      - name: Prepare permanent production signing
+        env:
+          MISSMAKI_ANDROID_SIGNING_V1: ${{ secrets.MISSMAKI_ANDROID_SIGNING_V1 }}
+        run: |
+          if [ -z "$MISSMAKI_ANDROID_SIGNING_V1" ]; then
+            echo '::notice::Production APK awaits the owner-only MISSMAKI_ANDROID_SIGNING_V1 secret. No replacement key will be generated.'
+            exit 0
+          fi
+          python scripts/prepare-android-signing.py --output "$RUNNER_TEMP/missmaki-signing"
+          echo 'MISSMAKI_RELEASE_READY=true' >> "$GITHUB_ENV"
+      - name: Build permanently signed production APK
+        if: env.MISSMAKI_RELEASE_READY == 'true'
+        run: gradle -p android-printer assembleRelease --no-daemon --max-workers=2
+      - name: Verify permanent certificate and production package
+        if: env.MISSMAKI_RELEASE_READY == 'true'
+        run: python scripts/verify-release-apk.py android-printer/app/build/outputs/apk/release/app-release.apk --sdk "$ANDROID_HOME"
+      - uses: actions/upload-artifact@v4
+        if: env.MISSMAKI_RELEASE_READY == 'true'
+        with:
+          name: MissMaki-Kitchen-Production-APK
+          path: android-printer/app/build/outputs/apk/release/*.apk
+          retention-days: 90
 
   webview:
     runs-on: ubuntu-24.04
