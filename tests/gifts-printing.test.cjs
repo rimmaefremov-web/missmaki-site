@@ -65,3 +65,8 @@ test('gift migration: private pixels, atomic checkout, all four order types, one
  await db.exec('reset role');await db.query("update missmaki_guard.gifts set expires_at=now()-interval '1 minute' where order_id=$1",[photoOnly.id]);await role(admin);await assert.rejects(db.query('select public.gift_preview($1)',[photoOnly.id]),/удалён/);await db.query('select public.print_overview($1)',[[photoOnly.id]]);await db.exec('reset role');assert.equal((await db.query('select raster from missmaki_guard.gifts where order_id=$1',[photoOnly.id])).rows[0].raster,null);
  }finally{await db.close();}
 });
+test('thermal photo contrast: darker midtones, clean whites and unchanged source/defaults',()=>{
+ const pixels=new Uint8ClampedArray(64*64*4);for(let i=0;i<pixels.length;i+=4){pixels[i]=pixels[i+1]=pixels[i+2]=120;pixels[i+3]=255;}const saved=pixels.slice();const count=b=>Array.from(b).reduce((n,x)=>n+x.toString(2).replace(/0/g,'').length,0);
+ assert(count(T.dither(pixels,64,64,{contrast:1.35,darkness:8}))>count(T.dither(pixels,64,64)));assert.deepEqual(pixels,saved);
+ pixels.fill(255);assert.equal(count(T.dither(pixels,64,64,{contrast:.8,darkness:30})),0);assert.throws(()=>T.dither(pixels,64,64,{contrast:9}));
+});

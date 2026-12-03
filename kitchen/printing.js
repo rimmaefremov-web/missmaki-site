@@ -8,7 +8,7 @@
  const text=(tag,s)=>{const n=document.createElement(tag);n.textContent=s;return n;};
  function decodePhoto(g){const c=document.createElement('canvas');c.width=g.width;c.height=g.height;const x=c.getContext('2d'),d=x.createImageData(g.width,g.height),b=T.decode(g.raster);for(let y=0;y<g.height;y++)for(let z=0;z<g.width;z++){const i=(y*g.width+z)*4,v=b[y*Math.ceil(g.width/8)+(z>>3)]&(128>>(z&7))?0:255;d.data[i]=d.data[i+1]=d.data[i+2]=v;d.data[i+3]=255;}x.putImageData(d,0,0);return c;}
  function receipt(p){
-  const c=document.createElement('canvas');c.width=576;c.height=10000;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.fillStyle='#000';x.textAlign='center';let y=12;
+  const c=document.createElement('canvas');c.width=576;c.height=10000;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.fillStyle='#000';x.textAlign='center';let y=0;
   function line(s,size=26,bold=false){x.font=`${bold?'bold ':''}${size}px sans-serif`;let row='';for(const ch of Array.from(String(s))){if(ch==='\n'||x.measureText(row+ch).width>540){if(y>9600)throw Error('Слишком длинная распечатка');x.fillText(row,288,y+size);y+=size+10;row=ch==='\n'?'':ch;}else row+=ch;}x.fillText(row,288,y+size);y+=size+12;}
   line('MISSMAKI',36,true);
   if(p.kind==='gift'){
@@ -21,9 +21,10 @@
    for(const i of o.items)line(`${i.name} × ${i.quantity} · ${i.price} ₽`,26,true);
    if(o.comment)line('Комментарий: '+o.comment);line('Доставка: '+o.delivery+' ₽');line('ИТОГО: '+o.total+' ₽',34,true);if(o.payment)line(o.payment);
   }
-  const out=document.createElement('canvas');out.width=576;out.height=Math.ceil(y+24);out.getContext('2d').drawImage(c,0,0);return out;
+  const height=Math.ceil(y+24),pixels=x.getImageData(0,0,576,height).data;let top=0;outer:for(;top<height;top++)for(let col=0;col<576;col++)if(pixels[(top*576+col)*4]<128)break outer;
+  if(top===height)top=0;const out=document.createElement('canvas');out.width=576;out.height=height-top;out.getContext('2d').drawImage(c,0,-top);return out;
  }
- function bytes(c){const chunks=[new Uint8Array([27,64,27,97,1])];let len=5;for(let y=0;y<c.height;y+=1536){const h=Math.min(1536,c.height-y),d=c.getContext('2d').getImageData(0,y,576,h);const part=T.raster(T.dither(d.data,576,h),576,h);chunks.push(part);len+=part.length;}chunks.push(new Uint8Array([10,10,10,29,86,66,0]));len+=7;const out=new Uint8Array(len);let i=0;for(const b of chunks){out.set(b,i);i+=b.length;}return out;}
+ function bytes(c,{feedLines=3}={}){if(!Number.isInteger(feedLines)||feedLines<0||feedLines>3)throw Error('Проверьте подачу бумаги');const chunks=[new Uint8Array([27,64,27,97,1])];let len=5;for(let y=0;y<c.height;y+=1536){const h=Math.min(1536,c.height-y),d=c.getContext('2d').getImageData(0,y,576,h);const part=T.raster(T.dither(d.data,576,h),576,h);chunks.push(part);len+=part.length;}const end=new Uint8Array(feedLines+4);end.fill(10,0,feedLines);end.set([29,86,66,0],feedLines);chunks.push(end);len+=end.length;const out=new Uint8Array(len);let i=0;for(const b of chunks){out.set(b,i);i+=b.length;}return out;}
  async function finish(j,status){try{await MM.rpc('print_result',{p_job:j.id,p_claim:j.claim,p_status:status});}finally{busy=false;}}
  async function pump(){if(!enabled||!active||busy||!native()||document.hidden)return;busy=true;let j;try{j=await MM.rpc('print_claim',{p_device:device(),p_job:null,p_manual:false});if(!j){busy=false;return;}const data=bytes(receipt(j.payload));pending.set(j.id,j);MissMakiPrinter.send(j.id,j.claim,T.base64(data));}catch(e){if(j)await finish(j,'unknown').catch(()=>{});else busy=false;}}
  const pending=new Map();

@@ -1,7 +1,7 @@
 name: Android printer test APK
 on:
   push:
-    paths: ['android-printer/**', '.github/workflows/android-printer.yml', 'shared/thermal.js', 'shared/compat.js', 'kitchen/printing.js']
+    paths: ['android-printer/**', '.github/workflows/android-printer.yml', 'shared/thermal.js', 'shared/compat.js', 'kitchen/printing.js', 'shared/tiff-worker.js', 'shared/vendor/heic2any.js*', 'shared/vendor/UTIF.js*', 'shared/vendor/pako.js*']
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,13 +22,22 @@ jobs:
         with:
           gradle-version: '8.9'
       - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
-      - run: gradle -p android-printer assembleDebug --no-daemon
+      - run: gradle -p android-printer assembleDebug assemblePhotoTest --no-daemon
       - name: Verify APK signature and disabled debugging
         run: |
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose android-printer/app/build/outputs/apk/debug/app-debug.apk
-          test "$(apkanalyzer manifest debuggable android-printer/app/build/outputs/apk/debug/app-debug.apk)" = 'false'
+          for variant in debug photoTest; do
+            apk="android-printer/app/build/outputs/apk/$variant/app-$variant.apk"
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
+            test "$(apkanalyzer manifest debuggable "$apk")" = 'false'
+          done
+          test "$(apkanalyzer manifest application-id android-printer/app/build/outputs/apk/photoTest/app-photoTest.apk)" = 'ru.missmaki.kitchenprinter.phototest'
       - uses: actions/upload-artifact@v4
         with:
           name: MissMaki-Kitchen-test-APK
           path: android-printer/app/build/outputs/apk/debug/*.apk
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MissMaki-Photo-Test-APK
+          path: android-printer/app/build/outputs/apk/photoTest/*.apk
           retention-days: 30

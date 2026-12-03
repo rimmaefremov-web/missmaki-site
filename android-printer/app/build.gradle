@@ -2,20 +2,35 @@ plugins { id 'com.android.application' }
 android {
  namespace 'ru.missmaki.kitchenprinter'
  compileSdk 35
- buildTypes { debug { debuggable false; jniDebuggable false } }
- defaultConfig { applicationId 'ru.missmaki.kitchenprinter'; minSdk 26; targetSdk 35; versionCode 1; versionName '0.1-test' }
+ buildFeatures { buildConfig true }
+ buildTypes {
+  debug { debuggable false; jniDebuggable false }
+  photoTest {
+   initWith debug
+   applicationIdSuffix '.phototest'
+   signingConfig signingConfigs.debug
+   debuggable false
+   jniDebuggable false
+   buildConfigField 'boolean', 'PHOTO_TEST', 'true'
+   manifestPlaceholders = [appLabel: 'MissMaki — фото-тест']
+  }
+ }
+ defaultConfig { applicationId 'ru.missmaki.kitchenprinter'; minSdk 26; targetSdk 35; versionCode 2; versionName '0.2-test'; buildConfigField 'boolean', 'PHOTO_TEST', 'false'; manifestPlaceholders = [appLabel: 'MissMaki Кухня — печать'] }
 }
 
 def printerAssets = layout.buildDirectory.dir('generated/printerAssets')
 android.sourceSets.main.assets.srcDir printerAssets
 tasks.register('preparePrinterTest') {
- inputs.files(rootProject.file('../shared/compat.js'), rootProject.file('../shared/thermal.js'), rootProject.file('../kitchen/printing.js'), rootProject.file('printer-test.html'))
+ inputs.files(rootProject.file('../shared/compat.js'), rootProject.file('../shared/thermal.js'), rootProject.file('../kitchen/printing.js'), rootProject.file('printer-test.html'), rootProject.file('photo-test.js'), rootProject.file('../shared/tiff-worker.js'), rootProject.file('../shared/vendor/heic2any.js'), rootProject.file('../shared/vendor/UTIF.js'), rootProject.file('../shared/vendor/pako.js'))
  outputs.dir printerAssets
  doLast {
   def dir = printerAssets.get().asFile; dir.mkdirs()
   def page = rootProject.file('printer-test.html').getText('UTF-8')
   page = page.replace('/* COMPAT */',rootProject.file('../shared/compat.js').getText('UTF-8')).replace('/* THERMAL */',rootProject.file('../shared/thermal.js').getText('UTF-8')).replace('/* PRINTING */',rootProject.file('../kitchen/printing.js').getText('UTF-8'))
+  page=page.replace('/* PHOTO_TEST */',rootProject.file('photo-test.js').getText('UTF-8'))
   new File(dir,'printer-test.html').setText(page,'UTF-8')
+  copy { from rootProject.file('../shared/tiff-worker.js'); into new File(dir,'gift-codecs') }
+  copy { from(rootProject.file('../shared/vendor')) { include 'heic2any.js*','UTIF.js*','pako.js*' }; into new File(dir,'gift-codecs/vendor') }
  }
 }
 tasks.named('preBuild').configure { dependsOn 'preparePrinterTest' }
