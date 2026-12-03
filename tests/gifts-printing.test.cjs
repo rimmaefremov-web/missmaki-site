@@ -35,6 +35,7 @@ test('gift migration: private pixels, atomic checkout, all four order types, one
   const overview=(await db.query('select public.print_overview($1) r',[[r.id]])).rows[0].r;assert.equal(overview.jobs.length,timing==='preorder'?2:1);
   await db.query('select public.order_status($1,$2,$3,$4)',[r.id,'accepted',30,2]);assert.equal((await db.query('select public.print_overview($1) r',[[r.id]])).rows[0].r.jobs.length,overview.jobs.length);
   await assert.rejects(db.query('select public.print_claim($1)',[randomUUID()]),/основной/);
+  await assert.rejects(db.query('select public.print_claim($1,null,null)',[randomUUID()]),/Доступ/);
   const job=overview.jobs.find(j=>j.kind==='gift');const claim=(await db.query('select public.print_claim($1,$2,false) r',[device,job.id])).rows[0].r;assert.equal(claim.id,job.id);assert.equal((await db.query('select public.print_claim($1,$2,false) r',[device,job.id])).rows[0].r,null);
   await db.query('select public.print_result($1,$2,$3)',[claim.id,claim.claim,'sent']);await db.query('select public.print_result($1,$2,$3)',[claim.id,claim.claim,'sent']);
   await db.query('select public.print_retry($1,$2)',[r.id,'gift']);await assert.rejects(db.query('select public.print_retry($1,$2)',[r.id,'gift']),/ожидает/);

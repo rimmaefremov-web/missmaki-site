@@ -137,7 +137,7 @@ end$$;
 create or replace function public.print_claim(p_device uuid,p_job uuid default null,p_manual boolean default false) returns jsonb language plpgsql security definer set search_path='' as $$
 declare j missmaki_guard.print_jobs;token uuid=gen_random_uuid();payload jsonb;
 begin
- if not public.is_staff() or p_device is null then raise exception 'Доступ запрещён';end if;
+ if not public.is_staff() or p_device is null or p_manual is null then raise exception 'Доступ запрещён';end if;
  if not p_manual and not exists(select 1 from missmaki_guard.print_config where singleton and enabled and device=p_device) then raise exception 'Это не основной печатающий планшет';end if;
  if p_manual and p_job is null then raise exception 'Выберите задание';end if;
  perform pg_advisory_xact_lock(110012);
