@@ -6,3 +6,9 @@ playwright-report/
 !.env.example
 .preview/
 dist-preview/
+
+android-printer/.gradle/
+android-printer/**/build/
+android-printer/local.properties
+*.keystore
+*.jks

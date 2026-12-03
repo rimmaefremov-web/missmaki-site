@@ -102,8 +102,11 @@ if(window.MM?.enabled){
   localStorage.setItem('missmaki-active-order',requestId);
   watchOrder(requestId);
   try{
-  const result=await MM.rpc('create_order',{p_request:requestId,p:payload});
+  const gift=payload.giftFingerprint?window.MMGift?.payload():null;
+  if(payload.giftFingerprint&&!gift)throw Error('Добавьте подарок заново перед отправкой');
+  const result=await MM.rpc(gift?'create_order_with_gift':'create_order',gift?{p_request:requestId,p:payload,p_gift:gift}:{p_request:requestId,p:payload});
   if(result?.ok!==true||typeof result.id!=='string'||!result.id||!Number.isSafeInteger(Number(result.number))||Number(result.number)<1)throw Error('Сервер не подтвердил сохранение заказа. Повторите отправку с прежней корзиной.');
+  window.MMGift?.reset();
   analytics('submitted',requestId,payload.fulfillment,payload.timing);
   try{window.MMOrderHistory?.record({number:Number(result.number),createdAt:new Date().toISOString(),fulfillment:payload.fulfillment,timing:payload.timing,requestedDate:payload.requestedDate,requestedTime:payload.requestedTime,items:payload.items.map(({sku,price,quantity})=>({sku,price,quantity})),delivery:payload.delivery,total:payload.total,birthdayGift:payload.birthdayGift===true});}catch(e){}
 
@@ -112,7 +115,7 @@ if(window.MM?.enabled){
   }catch(e){lastSubmissionError=MMCompat.message(e);if(!lastOrder)waitState(false);throw e;}
  };
  jsonpGet=async params=>{await MM.customer();return MM.rpc('availability',{p_date:params.date,p_time:params.time});};
- checkout=async()=>{if(window.MMPhone&&!MMPhone.checkField())return;try{MMCompat.ensureCheckoutCrypto();await MM.customer();await originalCheckout();}catch(e){document.getElementById('status').textContent=MMCompat.message(e);}};
+ checkout=async()=>{if(window.MMPhone&&!MMPhone.checkField())return;try{MMCompat.ensureCheckoutCrypto();await MM.customer();await originalCheckout();}catch(e){document.getElementById('status').textContent=MMCompat.message(e);}finally{window.MMGift?.release();}};
  watchOrder=id=>{
   if(!id)return;
   try{localStorage.setItem('missmaki-active-order',id);}catch(e){}

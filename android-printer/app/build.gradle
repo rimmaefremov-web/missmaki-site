@@ -1,0 +1,20 @@
+plugins { id 'com.android.application' }
+android {
+ namespace 'ru.missmaki.kitchenprinter'
+ compileSdk 35
+ defaultConfig { applicationId 'ru.missmaki.kitchenprinter'; minSdk 26; targetSdk 35; versionCode 1; versionName '0.1-test' }
+}
+
+def printerAssets = layout.buildDirectory.dir('generated/printerAssets')
+android.sourceSets.main.assets.srcDir printerAssets
+tasks.register('preparePrinterTest') {
+ inputs.files(rootProject.file('../shared/compat.js'), rootProject.file('../shared/thermal.js'), rootProject.file('../kitchen/printing.js'), rootProject.file('printer-test.html'))
+ outputs.dir printerAssets
+ doLast {
+  def dir = printerAssets.get().asFile; dir.mkdirs()
+  def page = rootProject.file('printer-test.html').getText('UTF-8')
+  page = page.replace('/* COMPAT */',rootProject.file('../shared/compat.js').getText('UTF-8')).replace('/* THERMAL */',rootProject.file('../shared/thermal.js').getText('UTF-8')).replace('/* PRINTING */',rootProject.file('../kitchen/printing.js').getText('UTF-8'))
+  new File(dir,'printer-test.html').setText(page,'UTF-8')
+ }
+}
+tasks.named('preBuild').configure { dependsOn 'preparePrinterTest' }

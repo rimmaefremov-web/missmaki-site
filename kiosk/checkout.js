@@ -52,6 +52,7 @@
   });
 
   function resetCustomer(order) {
+    window.MMGift?.reset();
     for (const id of ['name', 'phone', 'area', 'address', 'comment', 'preorder-date']) {
       document.getElementById(id).value = '';
     }

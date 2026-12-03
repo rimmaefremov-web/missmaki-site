@@ -28,6 +28,7 @@
    const map=new Map(o.data.map(x=>[x.id,x]));for(const x of fresh.data)map.set(x.id,x);
    orders=[...map.values()];reviews=r.data;
    alarm.setPending(fresh.data.filter(x=>!x.is_test).map(x=>x.id));
+   window.MMPrinting?.refresh(orders).then(()=>{if(authorized&&epoch===sessionEpoch)render();}).catch(()=>{});
    render();health(true);$('error').textContent='';
   }finally{refreshing=false;if(pendingRefresh){pendingRefresh=false;queueMicrotask(()=>refresh().catch(e=>{health(false);error(e);}));}}
  }
@@ -54,7 +55,7 @@
   shell.addEventListener('toggle',()=>{if(!shell.isConnected)return;if(shell.open)expandedHistory.add(r.id);else expandedHistory.delete(r.id);updateHint();});return shell;
  }
  function render(){
-  const key=JSON.stringify({tab,limit,orders,reviews,mutation});if(key===renderedKey)return;renderedKey=key;
+  const key=JSON.stringify({tab,limit,orders,reviews,mutation,printing:window.MMPrinting?.version});if(key===renderedKey)return;renderedKey=key;
   const cards=$('cards');cards.classList.toggle('history-grid',tab==='history');cards.replaceChildren();document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-current',String(b.dataset.tab===tab)));
   const rows=tab==='reviews'?reviews:tab==='history'?[...orders].sort((a,b)=>(Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0)||Number(b.number)-Number(a.number)):orders.filter(x=>x.status===tab&&!x.is_test);
   $('summary').textContent=`Новых заказов: ${orders.filter(x=>x.status==='new'&&!x.is_test).length}. Показано: ${rows.length}.`;
@@ -86,12 +87,13 @@
     if(!(r.timing==='preorder'&&tab==='new'))for(const [status,label] of [['completed','Выполнен'],['new','Вернуть в новые']])actions.append(button(label,()=>changeOrder(r,status,null)));
    }
    if(finalFeatures&&!(r.timing==='preorder'&&tab==='new'))actions.append(button(r.is_test?'Снять отметку теста':'Пометить как тест',async()=>{if(!window.confirm(r.is_test?'Вернуть запись в обычные?':'Пометить запись как тестовую? Отзыв будет скрыт от посетителей, данные сохранятся.'))return;await MM.rpc('set_test_record',{p_entity:review?'review':'order',p_id:r.id,p_test:!r.is_test});}));
+   if(!review)window.MMPrinting?.decorate(r,card);
    card.append(actions);
    const audit=el('details');audit.append(el('summary','История изменений'));const log=el('p','Нажмите, чтобы загрузить','audit');audit.append(log);audit.addEventListener('toggle',async()=>{if(!audit.open)return;try{const {data,error:e}=await MM.client().from('audit').select('created_at,old_status,new_status,minutes').eq('entity_id',r.id).order('created_at');if(e)throw e;log.textContent=data.map(x=>`${new Date(x.created_at).toLocaleString('ru-RU')}: ${labels[x.old_status]||'Создан'} → ${labels[x.new_status]||x.new_status}${x.minutes&&r.timing!=='preorder'?' · '+x.minutes+' мин':''}`).join('\n');}catch(e){log.textContent=e.message;}});card.append(audit);cards.append(tab==='history'?historyCard(r,card):card);
   }
  }
  async function session(session){
-  const id=session?.user.id;if(id&&id===sessionId&&authorized)return;const epoch=++sessionEpoch;sessionId=id;expandedHistory.clear();stop?.();authorized=false;orders=[];reviews=[];alarm.setPending([]);$('cards').replaceChildren();$('workspace').hidden=true;$('login').hidden=false;
+  const id=session?.user.id;if(id&&id===sessionId&&authorized)return;const epoch=++sessionEpoch;sessionId=id;expandedHistory.clear();stop?.();window.MMPrinting?.stop();authorized=false;orders=[];reviews=[];alarm.setPending([]);$('cards').replaceChildren();$('workspace').hidden=true;$('login').hidden=false;
   if(!session){health(false);return;}
   try{const member=await MM.rpc('is_staff');if(epoch!==sessionEpoch)return;if(!member)throw Error('Доступ только для сотрудников. Обратитесь к владельцу');try{const capabilities=await MM.rpc('kitchen_capabilities');finalFeatures=capabilities?.testRecords===true;}catch(e){if(e.code!=='PGRST202')throw e;}if(epoch!==sessionEpoch)return;authorized=true;$('workspace').hidden=false;$('login').hidden=true;stop=MM.subscribe(refresh,(ok,e)=>{health(ok);if(e)error(e);});}catch(e){error(e);}
  }
