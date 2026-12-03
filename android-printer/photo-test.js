@@ -58,5 +58,6 @@
  function complete(id,claim,ok){if(!current||current.id!==id||current.claim!==claim)return;clearTimeout(current.timer);current=null;printing=false;unknown=ok!==true;$('status').textContent=ok?'Данные отправлены. Проверьте качество на бумаге.':'Результат неизвестен. Проверьте принтер перед повтором.';lock();}
  MMPrinting.nativeResult=complete;
  window.MMPhotoTest={get photo(){return photo;},get printing(){return printing;}};
+ $('contrast').value=String(Math.round(T.photoDefaults.contrast*100));$('darkness').value=String(T.photoDefaults.darkness);
  render();
 })();

@@ -21,8 +21,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+          cache-read-only: false
       - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
-      - run: gradle -p android-printer assembleDebug assemblePhotoTest --no-daemon
+      - name: Build both APKs (retry temporary dependency download failures)
+        run: |
+          for attempt in 1 2 3; do
+            if gradle -p android-printer assembleDebug assemblePhotoTest --no-daemon --max-workers=2; then exit 0; fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep "$((attempt * 10))"
+          done
       - name: Verify APK signature and disabled debugging
         run: |
           for variant in debug photoTest; do

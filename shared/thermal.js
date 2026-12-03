@@ -24,6 +24,6 @@
  }
  function base64(bytes){let s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(s);}
  function decode(s){return Uint8Array.from(atob(s),x=>x.charCodeAt(0));}
- root.MMThermal={dither,raster,base64,decode};
+ root.MMThermal={dither,raster,base64,decode,photoDefaults:Object.freeze({contrast:1.35,darkness:8})};
  if(typeof module!=='undefined')module.exports=root.MMThermal;
 })(typeof globalThis!=='undefined'?globalThis:window);
