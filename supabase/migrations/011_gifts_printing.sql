@@ -2,6 +2,7 @@
 begin;
 do $$begin if public.phone_policy()->>'version'<>'10' then raise exception 'Требуется миграция 010';end if;end$$;
 create table if not exists missmaki_guard.print_config(singleton boolean primary key default true check(singleton),enabled boolean not null default false,device uuid);
+alter table missmaki_guard.print_config add column if not exists last_cleanup timestamptz;
 insert into missmaki_guard.print_config(singleton) values(true) on conflict do nothing;
 create table if not exists missmaki_guard.gifts(
  order_id uuid primary key references public.orders(id) on delete cascade,
@@ -26,12 +27,13 @@ alter table missmaki_guard.print_config enable row level security;
 revoke all on missmaki_guard.gifts,missmaki_guard.print_jobs,missmaki_guard.print_config from public,anon,authenticated;
 
 create or replace function public.gift_capabilities() returns jsonb language sql stable security definer set search_path='' as $$
- select jsonb_build_object('version',11,'enabled',enabled,'maxMessage',200,'maxWidth',576,'maxHeight',1536,'maxBytes',110592) from missmaki_guard.print_config where singleton
+ select jsonb_build_object('version',11,'enabled',enabled and coalesce(last_cleanup>now()-interval '30 minutes',false),'printingEnabled',enabled,'cleanupConfirmed',coalesce(last_cleanup>now()-interval '30 minutes',false),'maxMessage',200,'maxWidth',576,'maxHeight',1536,'maxBytes',110592) from missmaki_guard.print_config where singleton
 $$;
 create or replace function public.print_setup(p_device uuid,p_enabled boolean) returns void language plpgsql security definer set search_path='' as $$
 begin
  if not exists(select 1 from public.staff where user_id=auth.uid() and role='admin') then raise exception 'Только администратор';end if;
  if p_enabled and to_regprocedure('cron.schedule(text,text,text)') is null then raise exception 'Сначала настройте плановую очистку подарков';end if;
+ if p_enabled and not exists(select 1 from missmaki_guard.print_config where singleton and last_cleanup>now()-interval '30 minutes') then raise exception 'Плановая очистка ещё не подтверждена. Подождите до 15 минут после установки';end if;
  if p_enabled is null or (p_enabled and p_device is null) then raise exception 'Выберите печатающий планшет';end if;
  update missmaki_guard.print_config set enabled=p_enabled,device=p_device where singleton;
 end$$;
@@ -47,7 +49,7 @@ begin
   if oid is not null and exists(select 1 from missmaki_guard.gifts where order_id=oid) then return public.create_order(p_request,p);end if;
   raise exception 'Предыдущая отправка ещё не подтверждена. Добавьте то же фото и послание заново; новый заказ без подарка не создан';
  end if;
- if not (select enabled from missmaki_guard.print_config where singleton) then raise exception 'Подарки временно недоступны. Уберите подарок или попробуйте позже';end if;
+ if not exists(select 1 from missmaki_guard.print_config where singleton and enabled and last_cleanup>now()-interval '30 minutes') then raise exception 'Подарки временно недоступны. Уберите подарок или попробуйте позже';end if;
  if jsonb_typeof(p_gift) is distinct from 'object' or octet_length(p_gift::text)>152000 then raise exception 'Подарок слишком большой';end if;
  if jsonb_typeof(p_gift->'message') is distinct from 'string' then raise exception 'Проверьте послание';end if;
  msg=p_gift->>'message';if char_length(msg)>200 then raise exception 'Послание — не более 200 символов';end if;
@@ -86,6 +88,11 @@ begin
  update missmaki_guard.gifts set raster=null,width=0,height=0,message='',deleted_at=now() where deleted_at is null and expires_at<=now();
  update missmaki_guard.print_jobs set status='unknown',reason='Связь с печатающим устройством потеряна',finished_at=now() where status='claimed' and claimed_at<now()-interval '2 minutes';
  update missmaki_guard.print_jobs j set status='cancelled',reason='Подарок удалён',finished_at=now() where j.kind='gift' and j.status='queued' and exists(select 1 from missmaki_guard.gifts g where g.order_id=j.order_id and g.deleted_at is not null);
+end$$;
+create or replace function missmaki_guard.cron_cleanup() returns void language plpgsql security definer set search_path='' as $$
+begin
+ perform missmaki_guard.print_cleanup();
+ update missmaki_guard.print_config set last_cleanup=now() where singleton;
 end$$;
 create or replace function missmaki_guard.order_print_transition() returns trigger language plpgsql security definer set search_path='' as $$
 begin
@@ -167,14 +174,14 @@ begin
  insert into missmaki_guard.print_jobs(order_id,kind,automatic,actor,retry_of) values(p_order,p_kind,false,auth.uid(),last_job.id) returning id into result;
  return result;
 end$$;
-revoke all on function missmaki_guard.print_cleanup(),missmaki_guard.order_print_transition() from public,anon,authenticated;
+revoke all on function missmaki_guard.print_cleanup(),missmaki_guard.cron_cleanup(),missmaki_guard.order_print_transition() from public,anon,authenticated;
 revoke all on function public.gift_capabilities(),public.gift_preview(uuid),public.print_setup(uuid,boolean),public.create_order_with_gift(uuid,jsonb,jsonb),public.print_overview(uuid[]),public.print_payload(uuid,text),public.print_claim(uuid,uuid,boolean),public.print_result(uuid,uuid,text),public.print_retry(uuid,text) from public,anon,authenticated;
 grant execute on function public.gift_capabilities() to anon,authenticated;
 grant execute on function public.gift_preview(uuid),public.print_setup(uuid,boolean),public.create_order_with_gift(uuid,jsonb,jsonb),public.print_overview(uuid[]),public.print_payload(uuid,text),public.print_claim(uuid,uuid,boolean),public.print_result(uuid,uuid,text),public.print_retry(uuid,text) to authenticated;
 -- TatNet Free has a platform scheduler, not pg_cron. Installation must verify it.
 do $$begin
  if to_regprocedure('cron.schedule(text,text,text)') is not null then
-  perform cron.schedule('missmaki-gift-expiry','*/15 * * * *','select missmaki_guard.print_cleanup()');
+  perform cron.schedule('missmaki-gift-expiry','*/15 * * * *','select missmaki_guard.cron_cleanup()');
  end if;
 end$$;
 do $$begin

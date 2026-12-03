@@ -17,7 +17,7 @@ test('gift migration: private pixels, atomic checkout, all four order types, one
  for(const u of [buyer,other,admin])await db.query('insert into auth.users values($1)',[u]);await db.query("insert into public.staff values($1,'admin')",[admin]);
  async function role(u){await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[u]);await db.exec('set role authenticated');}
  await role(buyer);await assert.rejects(db.query('select public.print_setup($1,true)',[device]),/администратор/);await assert.rejects(db.query('select public.print_overview($1)',[[]]),/Доступ/);await assert.rejects(db.query('select * from missmaki_guard.gifts'),/permission denied/);
- await role(admin);await db.query('select public.print_setup($1,true)',[device]);
+ await role(admin);await assert.rejects(db.query('select public.print_setup($1,true)',[device]),/очистка ещё/);await db.exec('reset role');await db.query('select missmaki_guard.cron_cleanup()');await role(admin);await db.query('select public.print_setup($1,true)',[device]);
  const gift={message:'С любовью 💚',width:8,height:1,raster:'gA=='};
  for(const fulfillment of ['delivery','pickup'])for(const timing of ['asap','preorder']){
   await role(buyer);const request=randomUUID();const date=(await db.query("select ((now() at time zone 'Europe/Moscow')::date+1)::text d")).rows[0].d;
