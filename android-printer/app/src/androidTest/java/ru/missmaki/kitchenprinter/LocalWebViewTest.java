@@ -7,6 +7,9 @@ import android.graphics.Bitmap;
 import android.net.Uri;
 import android.provider.MediaStore;
 import android.view.View;
+import android.view.MotionEvent;
+import android.os.SystemClock;
+import org.json.JSONArray;
 import android.webkit.WebView;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -24,10 +27,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.Assert.*;
 import static androidx.test.espresso.intents.Intents.intending;
 import static androidx.test.espresso.intents.matcher.IntentMatchers.hasAction;
-import static androidx.test.espresso.web.sugar.Web.onWebView;
-import static androidx.test.espresso.web.webdriver.DriverAtoms.findElement;
-import static androidx.test.espresso.web.webdriver.DriverAtoms.webClick;
-import androidx.test.espresso.web.webdriver.Locator;
 
 /** Real Android 15 WebView, assets and chooser result. No orders, API or TCP print. */
 @RunWith(AndroidJUnit4.class)
@@ -45,6 +44,14 @@ public class LocalWebViewTest {
   long end=System.currentTimeMillis()+20000;
   while(System.currentTimeMillis()<end){if("true".equals(js(script)))return;Thread.sleep(150);}
   fail("Local WebView condition failed: "+script);
+ }
+ private void tapHtmlButton(String id) throws Exception {
+  JSONArray point=new JSONArray(js("(()=>{const r=document.getElementById('"+id+"').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2,innerWidth]})()"));
+  int[] location=new int[2];AtomicReference<Integer> width=new AtomicReference<>();
+  instrumentation.runOnMainSync(()->{web().getLocationOnScreen(location);width.set(web().getWidth());});
+  float scale=(float)(width.get()/point.getDouble(2));float x=location[0]+(float)point.getDouble(0)*scale,y=location[1]+(float)point.getDouble(1)*scale;long now=SystemClock.uptimeMillis();
+  MotionEvent down=MotionEvent.obtain(now,now,MotionEvent.ACTION_DOWN,x,y,0),up=MotionEvent.obtain(now,now+80,MotionEvent.ACTION_UP,x,y,0);
+  try{instrumentation.sendPointerSync(down);instrumentation.sendPointerSync(up);}finally{down.recycle();up.recycle();}
  }
  @Before public void loaded() throws Exception {
   Intents.init();waitJs("document.readyState==='complete' && typeof MMPhotoTest==='object' && MissMakiPrinter.deviceId().length>0");
@@ -68,7 +75,7 @@ public class LocalWebViewTest {
   values.clear();values.put(MediaStore.Images.Media.IS_PENDING,0);rule.getActivity().getContentResolver().update(fixture,values,null,null);
   Intent selected=new Intent().setData(fixture).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
   intending(hasAction(Intent.ACTION_OPEN_DOCUMENT)).respondWith(new Instrumentation.ActivityResult(android.app.Activity.RESULT_OK,selected));
-  onWebView().withElement(findElement(Locator.ID,"choose")).perform(webClick());
+  tapHtmlButton("choose");
   waitJs("MMPhotoTest.photo!==null && MMPhotoTest.photo.width===576 && MMPhotoTest.photo.height===864");
   assertEquals("true",js("document.getElementById('status').textContent.indexOf('Фото готово')>=0"));
   js("document.getElementById('message').value='Привет 🤍';document.getElementById('message').dispatchEvent(new Event('input'))");
