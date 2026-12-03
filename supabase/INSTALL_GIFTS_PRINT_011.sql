@@ -11,6 +11,11 @@ create table if not exists missmaki_guard.gifts(
  expires_at timestamptz not null,deleted_at timestamptz,
  check((raster is null and width=0 and height=0) or (width>0 and height>0 and octet_length(raster)=((width+7)/8)*height))
 );
+alter table missmaki_guard.gifts add column if not exists has_photo boolean not null default false;
+alter table missmaki_guard.gifts add column if not exists has_message boolean not null default false;
+alter table missmaki_guard.gifts add column if not exists packed_at timestamptz;
+alter table missmaki_guard.gifts add column if not exists packed_by uuid;
+update missmaki_guard.gifts set has_photo=raster is not null,has_message=message<>'' where deleted_at is null;
 create table if not exists missmaki_guard.print_jobs(
  id uuid primary key default gen_random_uuid(),order_id uuid not null references public.orders(id) on delete cascade,
  kind text not null check(kind in ('preorder','gift')),automatic boolean not null default true,
@@ -81,7 +86,7 @@ begin
  if (select coalesce(sum(octet_length(raster)),0) from missmaki_guard.gifts)>8388608-coalesce(octet_length(b),0) then raise exception 'Память подарков заполнена. Уберите подарок и отправьте заказ';end if;
 
  select greatest(now()+interval '24 hours',coalesce((requested_date::text||' 23:59:59 Europe/Moscow')::timestamptz,now())+interval '24 hours') into expiry from public.orders where id=oid;
- insert into missmaki_guard.gifts values(oid,fp,msg,w,h,b,expiry,null);
+ insert into missmaki_guard.gifts(order_id,fingerprint,message,width,height,raster,expires_at,deleted_at,has_photo,has_message) values(oid,fp,msg,w,h,b,expiry,null,b is not null,msg<>'');
  return result;
 end$$;
 
@@ -119,9 +124,23 @@ begin
  if not public.is_staff() then raise exception 'Доступ запрещён';end if;
  if cardinality(p_orders)>500 then raise exception 'Слишком много заказов';end if;
  perform missmaki_guard.print_cleanup();
- return jsonb_build_object('gifts',(select coalesce(jsonb_agg(jsonb_build_object('order_id',order_id,'photo',raster is not null,'message',message<>'','deleted',deleted_at is not null)), '[]') from missmaki_guard.gifts where order_id=any(p_orders)),
+ return jsonb_build_object('gifts',(select coalesce(jsonb_agg(jsonb_build_object('order_id',order_id,'photo',has_photo,'message',has_message,'packed',packed_at is not null,'deleted',deleted_at is not null)), '[]') from missmaki_guard.gifts where order_id=any(p_orders)),
  'jobs',(select coalesce(jsonb_agg(to_jsonb(j)-'claim'-'actor'-'device'),'[]') from missmaki_guard.print_jobs j where order_id=any(p_orders)));
 end$$;
+-- Packing is a separate staff action, never an acknowledgement of physical printing.
+create or replace function public.gift_set_packed(p_order uuid,p_packed boolean) returns boolean language plpgsql security definer set search_path='' as $$
+begin
+ if not public.is_staff() then raise exception 'Доступ запрещён';end if;
+ if p_packed is null then raise exception 'Выберите отметку упаковки';end if;
+ perform 1 from public.orders where id=p_order and status='accepted' for update;
+ if not found then raise exception 'Отметка доступна только принятому заказу';end if;
+ update missmaki_guard.gifts set packed_at=case when p_packed then coalesce(packed_at,now()) else null end,
+ packed_by=case when p_packed then coalesce(packed_by,auth.uid()) else null end where order_id=p_order;
+ if not found then raise exception 'К заказу не добавлен подарок';end if;
+ return p_packed;
+end$$;
+revoke all on function public.gift_set_packed(uuid,boolean) from public,anon,authenticated;
+grant execute on function public.gift_set_packed(uuid,boolean) to authenticated;
 create or replace function public.print_payload(p_order uuid,p_kind text) returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare o public.orders;g missmaki_guard.gifts;
 begin
@@ -131,7 +150,7 @@ begin
  if p_kind='preorder' and o.timing='preorder' then return jsonb_build_object('kind',p_kind,'order',to_jsonb(o));end if;
  if p_kind='gift' then
   select * into g from missmaki_guard.gifts where order_id=p_order and deleted_at is null and expires_at>now();
-  if found then return jsonb_build_object('kind',p_kind,'message',g.message,'width',g.width,'height',g.height,'raster',encode(coalesce(g.raster,''::bytea),'base64'));end if;
+  if found then return jsonb_build_object('kind',p_kind,'number',o.number,'message',g.message,'width',g.width,'height',g.height,'raster',encode(coalesce(g.raster,''::bytea),'base64'));end if;
  end if;
  raise exception 'Подарок удалён или печать недоступна';
 end$$;
@@ -141,7 +160,7 @@ begin
  if not public.is_staff() then raise exception 'Доступ запрещён';end if;
  select * into g from missmaki_guard.gifts where order_id=p_order and deleted_at is null and expires_at>now();
  if not found then raise exception 'Подарок удалён';end if;
- return jsonb_build_object('message',g.message,'width',g.width,'height',g.height,'raster',encode(coalesce(g.raster,''::bytea),'base64'));
+ return jsonb_build_object('number',(select number from public.orders where id=p_order),'message',g.message,'width',g.width,'height',g.height,'raster',encode(coalesce(g.raster,''::bytea),'base64'));
 end$$;
 create or replace function public.print_claim(p_device uuid,p_job uuid default null,p_manual boolean default false) returns jsonb language plpgsql security definer set search_path='' as $$
 declare j missmaki_guard.print_jobs;token uuid=gen_random_uuid();payload jsonb;
@@ -187,7 +206,7 @@ do $$begin
  end if;
 end$$;
 do $$begin
- if has_table_privilege('authenticated','missmaki_guard.gifts','SELECT') or has_table_privilege('anon','missmaki_guard.gifts','INSERT') or has_function_privilege('anon','public.gift_preview(uuid)','EXECUTE') then raise exception '011: selfChecks failed — права доступа';end if;
+ if has_table_privilege('authenticated','missmaki_guard.gifts','SELECT') or has_table_privilege('anon','missmaki_guard.gifts','INSERT') or has_function_privilege('anon','public.gift_preview(uuid)','EXECUTE') or has_function_privilege('anon','public.gift_set_packed(uuid,boolean)','EXECUTE') then raise exception '011: selfChecks failed — права доступа';end if;
 end$$;
 notify pgrst,'reload schema';
 select jsonb_build_object('installed',true,'migration','011','selfChecks','passed','enabled',(select enabled from missmaki_guard.print_config where singleton),'databaseBytes',pg_database_size(current_database()),'cleanupScheduler',to_regprocedure('cron.schedule(text,text,text)') is not null) as result;

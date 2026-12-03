@@ -55,3 +55,25 @@ for(const failure of [false,true])test(`native print ${failure?'failure':'handof
  if(!failure){await page.evaluate(()=>MMPrinting.nativeResult('22222222-2222-4222-8222-222222222222','wrong',true));expect(await page.evaluate(()=>__printer.results.length)).toBe(0);await page.evaluate(()=>MMPrinting.nativeResult('22222222-2222-4222-8222-222222222222','33333333-3333-4333-8333-333333333333',true));}
  expect(await page.evaluate(()=>__printer.results.map(r=>r.p_status))).toEqual([failure?'unknown':'sent']);await page.evaluate(()=>MMPrinting.refresh([{id:'44444444-4444-4444-8444-444444444444'}]));expect(await page.evaluate(()=>__printer.sends)).toBe(1);
 });
+
+test('gift order identification: persistent badge, packing acknowledgement, status and numbered receipt',async({page,context})=>{
+ await setup(context);await page.goto('/');
+ await page.evaluate(()=>{
+  window.__packing={photo:true,message:true,packed:false,deleted:false};window.__packError=false;
+  const rpc=MM.rpc;MM.rpc=async(name,args)=>{
+   if(name==='gift_capabilities')return {version:11,enabled:true};
+   if(name==='print_overview')return {gifts:[{order_id:'gift-order',...__packing}],jobs:[{order_id:'gift-order',kind:'gift',status:'sent'}]};
+   if(name==='gift_set_packed'){if(__packError)throw Error('Нет соединения. Повторите попытку');__packing.packed=args.p_packed;return args.p_packed;}
+   return rpc.call(MM,name,args);
+  };
+ });await page.addScriptTag({url:'/kitchen/printing.js'});
+ const draw=async status=>page.evaluate(async status=>{await MMPrinting.refresh([{id:'gift-order'}]);document.querySelector('#packing-card')?.remove();const card=document.createElement('article');card.id='packing-card';MMPrinting.decorate({id:'gift-order',status,timing:'asap'},card);document.body.append(card);},status);
+ await draw('new');await expect(page.locator('.gift-order-badge')).toContainText('📸 К заказу добавлен подарок!');await expect(page.locator('.gift-order-badge')).toContainText('фотография + послание');await expect(page.getByRole('checkbox',{name:'Подарок вложен в заказ'})).toHaveCount(0);
+ await draw('accepted');const check=page.getByRole('checkbox',{name:'Подарок вложен в заказ'});await check.check();await expect(check).toBeChecked();await draw('accepted');await expect(check).toBeChecked();await expect(page.locator('#packing-card')).toContainText('Передано принтеру');await expect(page.getByRole('button',{name:'Повторить печать подарка'})).toBeVisible();
+ await page.evaluate(()=>__packError=true);await check.click();await expect(check).toBeChecked();await expect(page.locator('#packing-card')).toContainText('Нет соединения');
+ await page.evaluate(()=>{__packError=false;__packing.photo=false;});await draw('accepted');await expect(page.locator('.gift-order-badge')).toContainText('послание');await expect(page.locator('.gift-order-badge')).not.toContainText('фотография');
+ await page.evaluate(()=>{__packing.photo=true;__packing.message=false;});await draw('accepted');await expect(page.locator('.gift-order-badge')).toContainText('фотография');await expect(page.locator('.gift-order-badge')).not.toContainText('послание');
+ await draw('completed');await expect(page.locator('#packing-card').getByRole('checkbox')).toHaveCount(0);await expect(page.locator('.gift-order-badge')).toContainText('Подарок вложен в заказ');
+ const printed=await page.evaluate(()=>{const rows=[],original=CanvasRenderingContext2D.prototype.fillText;CanvasRenderingContext2D.prototype.fillText=function(s,...args){rows.push({s,font:this.font});return original.call(this,s,...args);};try{MMPrinting.receipt({kind:'gift',number:731,message:'Для Вас 🤍'});}finally{CanvasRenderingContext2D.prototype.fillText=original;}return rows;});expect(printed.at(-1)).toMatchObject({s:'Заказ №731',font:'20px sans-serif'});
+ await page.evaluate(()=>{const c=document.createElement('article');c.id='no-gift';MMPrinting.decorate({id:'ordinary',status:'accepted',timing:'asap'},c);document.body.append(c);});await expect(page.locator('#no-gift .print-info')).toHaveCount(0);
+});

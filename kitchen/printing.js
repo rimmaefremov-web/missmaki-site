@@ -14,6 +14,7 @@
   if(p.kind==='gift'){
    if(p.raster){const photo=decodePhoto(p);x.drawImage(photo,(576-photo.width)/2,y);y+=photo.height+16;}
    if(p.message)line(p.message,28);line('♡',56);line('С любовью, MissMaki',28,true);
+   if(p.number!=null)line(`Заказ №${p.number}`,20);
   }else{
    const o=p.order;line(`Заказ №${o.number}`,36,true);line('ПРЕДЗАКАЗ',46,true);line((o.requested_date||'').split('-').reverse().join('.')+' к '+(o.requested_time||'').slice(0,5),32,true);line(o.fulfillment==='pickup'?'Самовывоз':'Доставка',30,true);
    if(o.pickup_number)line('Ячейка №'+o.pickup_number,30,true);
@@ -38,7 +39,17 @@
    if(!active)return;const gift=overview.gifts.find(g=>g.order_id===o.id),jobs=overview.jobs.filter(j=>j.order_id===o.id);
    if(!gift&&!jobs.length&&!(o.timing==='preorder'&&o.status==='accepted'&&enabled))return;
    const box=document.createElement('section');box.className='print-info';box.style.cssText='border-top:1px solid #ddd;margin-top:12px;padding-top:12px';
-   if(gift)box.append(text('strong',gift.deleted?'Подарок удалён':`Подарок: ${gift.photo?'фотография ':''}${gift.message?'послание':''}`));
+   if(gift){
+    const badge=document.createElement('div');badge.className='gift-order-badge';badge.style.cssText='background:#DDF3D8;color:#000;border-radius:12px;padding:12px;margin-bottom:10px;font-size:18px;line-height:1.4';
+    badge.append(text('strong','📸 К заказу добавлен подарок!'),text('div',[gift.photo?'фотография':'',gift.message?'послание':''].filter(Boolean).join(' + ')));
+    if(gift.deleted)badge.append(text('div','Фото и послание удалены · повторная печать недоступна'));
+    if(o.status==='accepted'){
+     const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.checked=gift.packed===true;label.style.cssText='display:flex;gap:10px;align-items:center;margin-top:12px;font-weight:bold';
+     label.append(check,document.createTextNode('Подарок вложен в заказ'));badge.append(label);
+     check.onchange=async()=>{const value=check.checked;check.disabled=true;try{const saved=await MM.rpc('gift_set_packed',{p_order:o.id,p_packed:value});gift.packed=saved===true;check.checked=gift.packed;}catch(e){check.checked=gift.packed===true;status.textContent=MMCompat.message(e);}finally{check.disabled=false;}};
+    }else if(gift.packed)badge.append(text('div','✓ Подарок вложен в заказ'));
+    box.append(badge);
+   }
    const status=text('p',jobs.map(j=>`${j.kind==='gift'?'Подарок':'Предзаказ'}: ${labels[j.status]}`).join('\n'));status.style.whiteSpace='pre-line';status.setAttribute('role','status');box.append(status);
    const action=(title,fn)=>{const b=text('button',title);b.type='button';b.onclick=async()=>{b.disabled=true;try{await fn();}catch(e){status.textContent=MMCompat.message(e);}finally{b.disabled=false;}};box.append(b);};
    if(gift&&!gift.deleted)action('Предпросмотр подарка',async()=>{const p=await MM.rpc('gift_preview',{p_order:o.id});const c=receipt({...p,kind:'gift'});c.style.cssText='display:block;max-width:100%;height:auto;margin:10px auto';box.querySelector('canvas')?.remove();box.append(c);});
