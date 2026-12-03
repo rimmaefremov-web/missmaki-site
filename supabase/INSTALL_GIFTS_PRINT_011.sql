@@ -40,6 +40,13 @@ create or replace function public.create_order_with_gift(p_request uuid,p jsonb,
 declare result jsonb;oid uuid;msg text;w integer;h integer;b bytea;fp text;existing text;expiry timestamptz;
 begin
  if auth.uid() is null then raise exception 'Войдите в гостевую сессию';end if;
+ -- A page reload may lose the in-memory photo. Resume an EXISTING own order only;
+ -- a null gift must never create a new order or silently drop its promised gift.
+ if p_gift is null or p_gift='null'::jsonb then
+  select id into oid from public.orders where customer_id=auth.uid() and request_id=p_request;
+  if oid is not null and exists(select 1 from missmaki_guard.gifts where order_id=oid) then return public.create_order(p_request,p);end if;
+  raise exception 'Предыдущая отправка ещё не подтверждена. Добавьте то же фото и послание заново; новый заказ без подарка не создан';
+ end if;
  if not (select enabled from missmaki_guard.print_config where singleton) then raise exception 'Подарки временно недоступны. Уберите подарок или попробуйте позже';end if;
  if jsonb_typeof(p_gift) is distinct from 'object' or octet_length(p_gift::text)>152000 then raise exception 'Подарок слишком большой';end if;
  if jsonb_typeof(p_gift->'message') is distinct from 'string' then raise exception 'Проверьте послание';end if;
@@ -61,8 +68,14 @@ begin
   if existing is distinct from fp then raise exception 'Состав подарка изменён. Обновите оформление';end if;
   return public.create_order(p_request,p);
  end if;
- if (select coalesce(sum(octet_length(raster)),0) from missmaki_guard.gifts)>8388608-coalesce(octet_length(b),0) then raise exception 'Память подарков заполнена. Уберите подарок и отправьте заказ';end if;
  result=public.create_order(p_request,p);oid=(result->>'id')::uuid;
+ select fingerprint into existing from missmaki_guard.gifts where order_id=oid;
+ if found then
+  if existing is distinct from fp then raise exception 'Состав подарка изменён. Проверьте предыдущий заказ';end if;
+  return result;
+ end if;
+ if (select coalesce(sum(octet_length(raster)),0) from missmaki_guard.gifts)>8388608-coalesce(octet_length(b),0) then raise exception 'Память подарков заполнена. Уберите подарок и отправьте заказ';end if;
+
  select greatest(now()+interval '24 hours',coalesce((requested_date::text||' 23:59:59 Europe/Moscow')::timestamptz,now())+interval '24 hours') into expiry from public.orders where id=oid;
  insert into missmaki_guard.gifts values(oid,fp,msg,w,h,b,expiry,null);
  return result;
@@ -76,7 +89,7 @@ begin
 end$$;
 create or replace function missmaki_guard.order_print_transition() returns trigger language plpgsql security definer set search_path='' as $$
 begin
- if new.status='new' then
+ if new.status='new' or new.is_test then
   update missmaki_guard.print_jobs set status=case when status='claimed' then 'unknown' else 'cancelled' end,reason='Заказ возвращён в новые',finished_at=now() where order_id=new.id and status in ('queued','claimed');
  end if;
  if new.status in ('completed','rejected') then
@@ -90,7 +103,7 @@ begin
  return new;
 end$$;
 drop trigger if exists order_print_transition on public.orders;
-create trigger order_print_transition after update of status on public.orders for each row execute function missmaki_guard.order_print_transition();
+create trigger order_print_transition after update of status,is_test on public.orders for each row execute function missmaki_guard.order_print_transition();
 
 create or replace function public.print_overview(p_orders uuid[]) returns jsonb language plpgsql security definer set search_path='' as $$
 begin
@@ -127,7 +140,9 @@ begin
  if not public.is_staff() or p_device is null then raise exception 'Доступ запрещён';end if;
  if not p_manual and not exists(select 1 from missmaki_guard.print_config where singleton and enabled and device=p_device) then raise exception 'Это не основной печатающий планшет';end if;
  if p_manual and p_job is null then raise exception 'Выберите задание';end if;
+ perform pg_advisory_xact_lock(110012);
  perform missmaki_guard.print_cleanup();
+ if exists(select 1 from missmaki_guard.print_jobs where status='claimed') then return null;end if;
  select j0.* into j from missmaki_guard.print_jobs j0 join public.orders o on o.id=j0.order_id where j0.status='queued' and o.status='accepted' and not o.is_test and (p_job is null or j0.id=p_job) order by j0.created_at,j0.id for update of j0 skip locked limit 1;
  if not found then return null;end if;
  payload=public.print_payload(j.order_id,j.kind);

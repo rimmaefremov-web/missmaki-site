@@ -1,7 +1,8 @@
 /* Optional feature: absent/uninstalled/disabled server capability leaves checkout unchanged. */
 (()=>{
  'use strict';
- let photo=null,working=false,pending=null,field,preview,message,status,enabled=false;
+ let photo=null,working=false,pending=null,field,preview,message,status,enabled=false,replacement=null,cancelButton;
+ try{const id=sessionStorage.getItem('mm-gift-replacement');if(/^[a-f0-9-]{36}$/.test(id||''))replacement=id;}catch(e){}
  const MAX_FILE=12*1024*1024,MAX_PIXELS=40000000;
  const load=name=>new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='shared/vendor/'+name;s.onload=resolve;s.onerror=()=>reject(Error('Не удалось загрузить обработчик фото. Попробуйте JPG или PNG'));document.head.append(s);});
  async function image(file){
@@ -29,7 +30,7 @@
   const url=URL.createObjectURL(blob);try{const i=new Image();i.src=url;await i.decode();return i;}finally{URL.revokeObjectURL(url);}
  }
  function snapshot(){return {message:message.value,width:photo?.width||0,height:photo?.height||0,raster:photo?.raster||''};}
- function reset(){photo=null;pending=null;if(field){field.querySelector('input[type=file]').value='';message.value='';preview.replaceChildren();status.textContent='';field.querySelector('output').textContent='0/200';field.disabled=false;}}
+ function reset(){photo=null;pending=null;replacement=null;try{sessionStorage.removeItem('mm-gift-replacement');}catch(e){}cancelButton?.remove();if(field){field.querySelector('input[type=file]').value='';message.value='';preview.replaceChildren();status.textContent='';field.querySelector('output').textContent='0/200';field.disabled=false;}}
  async function capture(){
   if(!enabled)return null;if(working)throw Error('Подождите, фотография обрабатывается');
   const s=snapshot();if(Array.from(s.message).length>200)throw Error('Послание — не более 200 символов');
@@ -37,9 +38,14 @@
   pending=s;field.disabled=true;
   const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(s)));return Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('');
  }
- window.MMGift={capture,reset,payload(){if(!pending)throw Error('Добавьте подарок заново: фотография не сохраняется в браузере после перезагрузки');return pending;},release(){if(field)field.disabled=false;},get enabled(){return enabled;}};
+ function offerDiscard(){
+  if(cancelButton?.isConnected)return;try{const draft=JSON.parse(localStorage.getItem('mm-pending-submission'));if(draft?.payload?.giftFingerprint&&/^[a-f0-9-]{36}$/.test(draft.requestId||'')){cancelButton=document.createElement('button');cancelButton.type='button';cancelButton.textContent='Убрать подарок из повторной отправки';cancelButton.onclick=()=>{if(!confirm('Убрать подарок? Если предыдущий заказ уже сохранён, повторная отправка с тем же номером не создаст новый заказ.'))return;reset();replacement=draft.requestId;try{sessionStorage.setItem('mm-gift-replacement',replacement);}catch(e){}if(status)status.textContent='Подарок убран. Повторная отправка использует прежний номер запроса.';};document.getElementById('send').before(cancelButton);}}catch(e){}
+ }
+ window.MMGift={capture,reset,offerDiscard,payload(){return pending;},release(){if(field)field.disabled=false;},get enabled(){return enabled;},get replacementRequest(){return replacement;}};
  async function init(){
-  if(!window.MM?.enabled)return;let cap;try{cap=await MM.rpc('gift_capabilities');}catch(e){return;}if(cap?.enabled!==true)return;enabled=true;
+  if(!window.MM?.enabled)return;
+  offerDiscard();
+  let cap;try{cap=await MM.rpc('gift_capabilities');}catch(e){return;}if(cap?.enabled!==true)return;enabled=true;
   field=document.createElement('fieldset');field.id='mm-gift';field.style.cssText='border:1px solid #eaeaea;border-radius:18px;padding:16px;margin:18px 0;min-width:0';
   const title=document.createElement('legend');title.textContent='Маленький подарок от MissMaki 🤍';title.style.fontWeight='700';field.append(title);
   const intro=document.createElement('p');intro.textContent='Добавьте к заказу любимую фотографию и тёплые слова, а мы бесплатно распечатаем для вас чёрно-белую мини-фотографию с вашим посланием.';field.append(intro);

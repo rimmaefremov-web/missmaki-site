@@ -21,9 +21,13 @@ test('gift migration: private pixels, atomic checkout, all four order types, one
  const gift={message:'С любовью 💚',width:8,height:1,raster:'gA=='};
  for(const fulfillment of ['delivery','pickup'])for(const timing of ['asap','preorder']){
   await role(buyer);const request=randomUUID();const date=(await db.query("select ((now() at time zone 'Europe/Moscow')::date+1)::text d")).rows[0].d;
-  const p={name:fulfillment==='pickup'?'':'Тест',phone:fulfillment==='pickup'?'':'1234567890',address:'Тест',area:'Тест',fulfillment,timing,requestedDate:date,requestedTime:'18:30',items:[{sku:'5:0',quantity:1}],subtotal:470,delivery:fulfillment==='pickup'?0:200,total:fulfillment==='pickup'?470:670,comment:''};
+  const p={name:fulfillment==='pickup'?'':'Тест',phone:fulfillment==='pickup'?'':'1234567890',address:'Тест',area:'Тест',fulfillment,timing,requestedDate:date,requestedTime:'18:30',items:[{sku:'5:0',quantity:1}],subtotal:470,delivery:fulfillment==='pickup'?0:200,total:fulfillment==='pickup'?470:670,comment:'',giftFingerprint:'0'.repeat(64)};
   const r=(await db.query('select public.create_order_with_gift($1,$2,$3) r',[request,p,gift])).rows[0].r;
   assert.equal((await db.query('select public.create_order_with_gift($1,$2,$3) r',[request,p,gift])).rows[0].r.id,r.id);
+  assert.equal((await db.query('select public.create_order_with_gift($1,$2,$3) r',[randomUUID(),p,gift])).rows[0].r.id,r.id);
+  assert.equal((await db.query('select public.create_order_with_gift($1,$2,null) r',[request,p])).rows[0].r.id,r.id);
+  const plain={...p};delete plain.giftFingerprint;await assert.rejects(db.query('select public.create_order($1,$2)',[request,plain]),/номер запроса/);
+  await assert.rejects(db.query('select public.create_order_with_gift($1,$2,null)',[randomUUID(),p]),/Предыдущая отправка/);
   await assert.rejects(db.query('select public.gift_preview($1)',[r.id]),/Доступ/);
   await role(other);await assert.rejects(db.query('select public.print_payload($1,$2)',[r.id,'gift']),/Доступ/);
   await role(admin);assert.equal((await db.query('select public.gift_preview($1) r',[r.id])).rows[0].r.message,gift.message);
@@ -42,5 +46,21 @@ test('gift migration: private pixels, atomic checkout, all four order types, one
  // Text only and rejected orders never produce a job. Expiry is denied even before cleanup.
  const r=(await db.query('select public.create_order_with_gift($1,$2,$3) r',[randomUUID(),p,{message:'Только текст',width:0,height:0,raster:''}])).rows[0].r;
  await role(admin);await db.query('select public.order_status($1,$2,$3,$4)',[r.id,'rejected',null,1]);assert.equal((await db.query('select public.print_overview($1) r',[[r.id]])).rows[0].r.jobs.length,0);
+ // No gift: only preorders get a ticket. Local budget resets are fixture-only.
+ for(const fulfillment of ['delivery','pickup'])for(const timing of ['asap','preorder']){
+  await db.exec('reset role;truncate missmaki_guard.submission_budgets');const person=randomUUID();await db.query('insert into auth.users values($1)',[person]);await role(person);
+  const date=(await db.query("select ((now() at time zone 'Europe/Moscow')::date+1)::text d")).rows[0].d;
+  const order={...p,fulfillment,timing,name:'Тест',phone:'1234567890',area:'Тест',address:'Тест',delivery:fulfillment==='delivery'?200:0,total:fulfillment==='delivery'?670:470,requestedDate:date,requestedTime:'18:30'};
+  const r=(await db.query('select public.create_order($1,$2) r',[randomUUID(),order])).rows[0].r;
+  await role(admin);await db.query('select public.order_status($1,$2,$3,1)',[r.id,'accepted',15]);const jobs=(await db.query('select public.print_overview($1) r',[[r.id]])).rows[0].r.jobs;assert.equal(jobs.length,timing==='preorder'?1:0);
+  await db.query('select public.order_status($1,$2,null,2)',[r.id,'completed']);
+ }
+ await db.exec('reset role;truncate missmaki_guard.submission_budgets');const person=randomUUID();await db.query('insert into auth.users values($1)',[person]);await role(person);
+ const photoOnly=(await db.query('select public.create_order_with_gift($1,$2,$3) r',[randomUUID(),p,{...gift,message:''}])).rows[0].r;
+ await role(admin);await db.query('select public.order_status($1,$2,15,1)',[photoOnly.id,'accepted']);const j=(await db.query('select public.print_claim($1) r',[device])).rows[0].r;assert(j);
+ await db.exec('reset role');await db.query("update missmaki_guard.print_jobs set claimed_at=now()-interval '3 minutes' where id=$1",[j.id]);await role(admin);
+ let states=(await db.query('select public.print_overview($1) r',[[photoOnly.id]])).rows[0].r;assert.equal(states.jobs[0].status,'unknown');assert.equal((await db.query('select public.print_claim($1,$2,false) r',[device,j.id])).rows[0].r,null);
+ await db.query('select public.print_result($1,$2,$3)',[j.id,j.claim,'sent']);assert.equal((await db.query('select public.print_overview($1) r',[[photoOnly.id]])).rows[0].r.jobs[0].status,'unknown');
+ await db.exec('reset role');await db.query("update missmaki_guard.gifts set expires_at=now()-interval '1 minute' where order_id=$1",[photoOnly.id]);await role(admin);await assert.rejects(db.query('select public.gift_preview($1)',[photoOnly.id]),/удалён/);await db.query('select public.print_overview($1)',[[photoOnly.id]]);await db.exec('reset role');assert.equal((await db.query('select raster from missmaki_guard.gifts where order_id=$1',[photoOnly.id])).rows[0].raster,null);
  }finally{await db.close();}
 });

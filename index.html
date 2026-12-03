@@ -157,7 +157,7 @@ async function checkoutOnce(){
   }).sort((a,b)=>a.sku.localeCompare(b.sku));
   const timing=isPreorder()?'preorder':'asap';const requestedDate=document.getElementById('preorder-date').value;const requestedTime=document.getElementById('preorder-time').value;if(timing==='preorder'&&(!requestedDate||!requestedTime))return alert('Выберите дату и время предзаказа');
   const giftComment=birthdayGift?'🎂 ПОДАРОЧНЫЙ РОЛЛ 0 ₽ (стоимость 500 ₽). При получении проверить ОРИГИНАЛ документа: день рождения именно сегодня. Без документа получить 500 ₽ за ролл.':'';const content={birthdayGift,birthdayGiftPrice:500,timing,requestedDate:timing==='preorder'?requestedDate:'',requestedTime:timing==='preorder'?requestedTime:'',name,phone,area:method()==='pickup'?'Самовывоз':area,address:method()==='pickup'?'п. Южный, ул. Северная, 16/1':address,fulfillment:method(),comment:[comment,giftComment].filter(Boolean).join("\n"),items,subtotal,delivery,total};
-  if(window.MMGift?.enabled){const giftFingerprint=await MMGift.capture();if(giftFingerprint)content.giftFingerprint=giftFingerprint;}
+  const capturedGiftFingerprint=window.MMGift?.enabled?await MMGift.capture():null;
   // Separate successive walk-up customers with identical anonymous pickup baskets.
   // Keep the intent through failures/reloads; rotate it only after server acknowledgement.
   if(content.fulfillment==='pickup'){
@@ -167,6 +167,8 @@ async function checkoutOnce(){
     try{localStorage.setItem('mm-pickup-intent',JSON.stringify({id:pickupIntent,createdAt:Date.now()}));}catch(e){}
    }
   }
+  if(capturedGiftFingerprint)content.giftFingerprint=capturedGiftFingerprint;
+  if(!content.giftFingerprint&&!window.MMGift?.replacementRequest){try{const draft=JSON.parse(localStorage.getItem('mm-pending-submission'));if(draft?.payload?.giftFingerprint)content.giftFingerprint=draft.payload.giftFingerprint;}catch(e){}}
   const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(content)));
   const fingerprint=Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
   const recordKey='missmaki-order:'+fingerprint;
@@ -174,6 +176,7 @@ async function checkoutOnce(){
   if(shared&&Date.now()-(shared.confirmedAt||shared.createdAt)<(shared.state==='sent'?10*60000:7*86400000)&&/^[a-f0-9-]{36}$/.test(shared.requestId))pending={fingerprint,requestId:shared.requestId};
   if(!pending){try{pending=JSON.parse(sessionStorage.getItem('missmaki-pending-order'))}catch(e){}}
   if(!pending||pending.fingerprint!==fingerprint||!/^[a-f0-9-]{36}$/.test(pending.requestId))pending={fingerprint,requestId:MMCompat.uuid()};
+  if(window.MMGift?.replacementRequest)pending={fingerprint,requestId:MMGift.replacementRequest};
   // Store only a digest and ID. Reuse the ID after a lost response; never auto-retry.
   try{
    const now=Date.now();for(let i=localStorage.length-1;i>=0;i--){const key=localStorage.key(i);if(key&&key.startsWith('missmaki-order:')){try{const entry=JSON.parse(localStorage.getItem(key));if(now-entry.createdAt>=7*86400000)localStorage.removeItem(key)}catch(e){localStorage.removeItem(key)}}}
