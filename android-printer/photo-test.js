@@ -3,6 +3,7 @@
  const $=id=>document.getElementById(id),T=MMThermal,MAX_FILE=12*1024*1024,MAX_PIXELS=40000000;
  let source=null,photo=null,printing=false,loading=false,generation=0,receipt=null,current=null,unknown=false;
  const load=name=>new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=new URL('vendor/'+name,document.baseURI);s.onload=resolve;s.onerror=()=>reject(Error('Не удалось открыть этот формат. Попробуйте JPG или PNG'));document.head.append(s);});
+ function bounded(promise,ms){return new Promise((resolve,reject)=>{let done=false;const timer=setTimeout(()=>{done=true;reject(Error('Фото обрабатывается слишком долго. Попробуйте JPG или PNG'));},ms);Promise.resolve(promise).then(value=>{if(done){value?.close?.();return;}done=true;clearTimeout(timer);resolve(value);},e=>{if(done)return;done=true;clearTimeout(timer);reject(e);});});}
  async function image(file){
   if(file.size>MAX_FILE)throw Error('Файл слишком большой. Выберите фото до 12 МБ');
   const head=new Uint8Array(await file.slice(0,32).arrayBuffer());
@@ -11,7 +12,7 @@
   let blob=file;
   if(type==='heif'){
    // Native decoder first; lazy local fallback on browsers without HEIF support.
-   try{return await bitmap(blob);}catch(e){if(!window.heic2any)await load('heic2any.js');blob=await heic2any({blob,toType:'image/png'});if(Array.isArray(blob))blob=blob[0];}
+   try{return await bounded(bitmap(blob),5000);}catch(e){if(!window.heic2any)await bounded(load('heic2any.js'),10000);blob=await bounded(heic2any({blob,toType:'image/png'}),15000);if(Array.isArray(blob))blob=blob[0];}
   }
   if(type==='tiff'){
    const data=await file.arrayBuffer();
@@ -21,7 +22,7 @@
    const orientation=p.orientation||1,swap=orientation>=5;const o=document.createElement('canvas');o.width=swap?c.height:c.width;o.height=swap?c.width:c.height;const x=o.getContext('2d');
    const transforms={2:[-1,0,0,1,c.width,0],3:[-1,0,0,-1,c.width,c.height],4:[1,0,0,-1,0,c.height],5:[0,1,1,0,0,0],6:[0,1,-1,0,c.height,0],7:[0,-1,-1,0,c.height,c.width],8:[0,-1,1,0,0,c.width]};if(transforms[orientation])x.setTransform(...transforms[orientation]);x.drawImage(c,0,0);return o;
   }
-  return bitmap(blob);
+  return bounded(bitmap(blob),15000);
  }
  async function bitmap(blob){
   if(window.createImageBitmap)return createImageBitmap(blob,{imageOrientation:'from-image'});

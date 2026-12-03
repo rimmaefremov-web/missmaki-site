@@ -4,12 +4,12 @@ function html(){let s=fs.readFileSync('android-printer/printer-test.html','utf8'
 async function open(page,context,ack=true){
  await context.addInitScript(({ack})=>{window.__sent=[];window.MissMakiPrinter={send(id,claim,data){__sent.push({id,claim,data});if(ack)queueMicrotask(()=>MMPrinting.nativeResult(id,claim,true));}};},{ack});
  const assets={'vendor/heic2any.js':'shared/vendor/heic2any.js','vendor/pako.js':'shared/vendor/pako.js','vendor/UTIF.js':'shared/vendor/UTIF.js','tiff-worker.js':'shared/tiff-worker.js'};
- await context.route('**/*',r=>{const url=r.request().url();if(url===base)return r.fulfill({contentType:'text/html',body:html()});if(url.startsWith(base)&&assets[url.slice(base.length)])return r.fulfill({contentType:'application/javascript',body:fs.readFileSync(assets[url.slice(base.length)])});return r.abort();});
+ await context.route('**/*',r=>{const url=r.request().url();if(url.startsWith('blob:')||url.startsWith('data:'))return r.continue();if(url===base)return r.fulfill({contentType:'text/html',body:html()});if(url.startsWith(base)&&assets[url.slice(base.length)])return r.fulfill({contentType:'application/javascript',body:fs.readFileSync(assets[url.slice(base.length)])});return r.abort();});
  await page.goto(base);await expect(page.locator('#send-test')).toBeDisabled();
 }
 test('photo test: gallery formats, aspect/orientation, replacement/removal, no API or auto print',async({page,context})=>{
  test.setTimeout(90000);await open(page,context);
- for(const ext of ['jpg','png','webp','bmp','gif','heic','tiff']){await page.locator('#photo').setInputFiles('tests/fixtures/gifts/sample.'+ext);await expect(page.locator('#status')).toContainText('Фото готово',{timeout:30000});expect(await page.evaluate(()=>[MMPhotoTest.photo.width,MMPhotoTest.photo.height])).toEqual([576,864]);await expect(page.locator('#preview canvas')).toHaveCount(1);}
+ for(const ext of ['jpg','png','webp','bmp','gif','heic','tiff']){await page.locator('#photo').setInputFiles('tests/fixtures/gifts/sample.'+ext);await expect(page.locator('#status'),ext).toContainText('Фото готово',{timeout:30000});expect(await page.evaluate(()=>[MMPhotoTest.photo.width,MMPhotoTest.photo.height])).toEqual([576,864]);await expect(page.locator('#preview canvas')).toHaveCount(1);}
  await page.locator('#photo').setInputFiles('tests/fixtures/gifts/rotated.tiff');await expect(page.locator('#status')).toContainText('Фото готово');expect(await page.evaluate(()=>[MMPhotoTest.photo.width,MMPhotoTest.photo.height])).toEqual([576,384]);
  expect(await page.evaluate(()=>__sent.length)).toBe(0);expect(await page.evaluate(()=>typeof MM)).toBe('undefined');expect(await page.evaluate(()=>[localStorage.length,sessionStorage.length])).toEqual([0,0]);
  await page.locator('#remove').click();await expect(page.locator('#preview canvas')).toHaveCount(0);await expect(page.locator('#send-test')).toBeDisabled();
