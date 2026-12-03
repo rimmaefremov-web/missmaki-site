@@ -1,0 +1,87 @@
+package ru.missmaki.kitchenprinter;
+
+import android.app.Instrumentation;
+import android.content.ContentValues;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.net.Uri;
+import android.provider.MediaStore;
+import android.view.View;
+import android.webkit.WebView;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+import androidx.test.rule.ActivityTestRule;
+import androidx.test.espresso.intents.Intents;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import java.io.OutputStream;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import static org.junit.Assert.*;
+import static androidx.test.espresso.intents.Intents.intending;
+import static androidx.test.espresso.intents.matcher.IntentMatchers.hasAction;
+import static androidx.test.espresso.web.sugar.Web.onWebView;
+import static androidx.test.espresso.web.webdriver.DriverAtoms.findElement;
+import static androidx.test.espresso.web.webdriver.DriverAtoms.webClick;
+import androidx.test.espresso.web.webdriver.Locator;
+
+/** Real Android 15 WebView, assets and chooser result. No orders, API or TCP print. */
+@RunWith(AndroidJUnit4.class)
+public class LocalWebViewTest {
+ @Rule public ActivityTestRule<MainActivity> rule=new ActivityTestRule<>(MainActivity.class);
+ private Uri fixture;
+ private final Instrumentation instrumentation=InstrumentationRegistry.getInstrumentation();
+ private WebView web(){return rule.getActivity().findViewById(R.id.kitchen_web);}
+ private String js(String script) throws Exception {
+  CountDownLatch done=new CountDownLatch(1);AtomicReference<String> result=new AtomicReference<>();
+  instrumentation.runOnMainSync(()->web().evaluateJavascript(script,v->{result.set(v);done.countDown();}));
+  assertTrue("WebView evaluation timed out",done.await(10,TimeUnit.SECONDS));return result.get();
+ }
+ private void waitJs(String script) throws Exception {
+  long end=System.currentTimeMillis()+20000;
+  while(System.currentTimeMillis()<end){if("true".equals(js(script)))return;Thread.sleep(150);}
+  fail("Local WebView condition failed: "+script);
+ }
+ @Before public void loaded() throws Exception {
+  Intents.init();waitJs("document.readyState==='complete' && typeof MMPhotoTest==='object' && MissMakiPrinter.deviceId().length>0");
+ }
+ @After public void cleanup(){
+  if(fixture!=null)rule.getActivity().getContentResolver().delete(fixture,null,null);
+  Intents.release();
+ }
+ @Test public void opensPackagedHtmlInsteadOfBlockedDataUrl() throws Exception {
+  assertEquals("\""+LocalAssets.PAGE+"\"",js("location.href"));
+  assertEquals("\"0/200\"",js("document.getElementById('count').textContent"));
+  assertEquals("true",js("typeof MissMakiPrinter.send==='function' && MissMakiPrinter.deviceId().length>0"));
+  assertEquals("\"undefined\"",js("typeof MM"));
+  instrumentation.runOnMainSync(()->assertEquals(View.GONE,rule.getActivity().findViewById(R.id.printer_load_error).getVisibility()));
+ }
+ @Test public void galleryResultReadsOnlySelectedImageAndBuildsPreview() throws Exception {
+  ContentValues values=new ContentValues();values.put(MediaStore.Images.Media.DISPLAY_NAME,"missmaki-local-test.png");values.put(MediaStore.Images.Media.MIME_TYPE,"image/png");values.put(MediaStore.Images.Media.IS_PENDING,1);
+  fixture=rule.getActivity().getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values);assertNotNull(fixture);
+  Bitmap sample=Bitmap.createBitmap(32,48,Bitmap.Config.ARGB_8888);sample.eraseColor(android.graphics.Color.GRAY);
+  try(OutputStream out=rule.getActivity().getContentResolver().openOutputStream(fixture)){assertTrue(sample.compress(Bitmap.CompressFormat.PNG,100,out));}sample.recycle();
+  values.clear();values.put(MediaStore.Images.Media.IS_PENDING,0);rule.getActivity().getContentResolver().update(fixture,values,null,null);
+  Intent selected=new Intent().setData(fixture).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+  intending(hasAction(Intent.ACTION_OPEN_DOCUMENT)).respondWith(new Instrumentation.ActivityResult(android.app.Activity.RESULT_OK,selected));
+  onWebView().withElement(findElement(Locator.ID,"choose")).perform(webClick());
+  waitJs("MMPhotoTest.photo!==null && MMPhotoTest.photo.width===576 && MMPhotoTest.photo.height===864");
+  assertEquals("true",js("document.getElementById('status').textContent.indexOf('Фото готово')>=0"));
+  js("document.getElementById('message').value='Привет 🤍';document.getElementById('message').dispatchEvent(new Event('input'))");
+  assertEquals("false",js("document.getElementById('send-test').disabled"));
+  assertEquals("true",js("document.querySelector('#preview canvas')!==null"));
+  // Deliberately never click print: the emulator must not contact the kitchen printer.
+ }
+ @Test public void unknownLocalAssetShowsRussianErrorAndCannotUseBridge() throws Exception {
+  instrumentation.runOnMainSync(()->web().loadUrl("https://appassets.androidplatform.net/assets/missing.html"));
+  long end=System.currentTimeMillis()+10000;AtomicReference<Boolean> failed=new AtomicReference<>(false);
+  while(System.currentTimeMillis()<end){instrumentation.runOnMainSync(()->failed.set(rule.getActivity().findViewById(R.id.printer_load_error).getVisibility()==View.VISIBLE));if(failed.get())break;Thread.sleep(150);}
+  assertTrue("Missing asset must fail closed with native error",failed.get());
+  instrumentation.runOnMainSync(()->rule.getActivity().findViewById(R.id.open_printer_test).performClick());
+  waitJs("location.href==='"+LocalAssets.PAGE+"' && typeof MMPhotoTest==='object'");
+ }
+}

@@ -9,7 +9,8 @@ import android.net.Uri;
 import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.Button;
-import java.nio.charset.StandardCharsets;
+import android.widget.TextView;
+import android.view.View;
 import android.webkit.*;
 import android.util.Base64;
 import org.json.JSONObject;
@@ -25,6 +26,8 @@ import java.util.concurrent.TimeUnit;
 /** Local outbound TCP only. No listener, cloud service key, or printer exposed online. */
 public final class MainActivity extends Activity {
  private WebView web;
+ private TextView loadError;
+ private boolean pageFailed=false;
  private volatile boolean trusted=false;
  private volatile boolean offlineTest=false;
  private ValueCallback<Uri[]> photoCallback;
@@ -33,12 +36,13 @@ public final class MainActivity extends Activity {
  private final ExecutorService serial=Executors.newSingleThreadExecutor();
  private final ScheduledExecutorService deadlines=Executors.newSingleThreadScheduledExecutor();
  private static final String HOME="https://missmaki.ru/kitchen/";
- private boolean allowed(String url){try{Uri u=Uri.parse(url);return "https".equals(u.getScheme())&&"missmaki.ru".equals(u.getHost())&&(u.getPort()==-1||u.getPort()==443)&&u.getPath()!=null&&u.getPath().startsWith("/kitchen/");}catch(Exception e){return false;}}
+
  @Override public void onCreate(Bundle state){
   super.onCreate(state);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
   journal=getSharedPreferences("print-once",MODE_PRIVATE);
   if(!journal.contains("device"))journal.edit().putString("device",UUID.randomUUID().toString()).commit();
-  web=new WebView(this);web.setWebContentsDebuggingEnabled(false);
+  web=new WebView(this);web.setId(R.id.kitchen_web);web.setWebContentsDebuggingEnabled(false);
+  loadError=new TextView(this);loadError.setId(R.id.printer_load_error);loadError.setPadding(24,24,24,24);loadError.setTextSize(18);loadError.setVisibility(View.GONE);
   WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setSupportMultipleWindows(false);
   web.setWebChromeClient(new WebChromeClient(){
    @Override public boolean onShowFileChooser(WebView v,ValueCallback<Uri[]> callback,FileChooserParams params){
@@ -52,30 +56,38 @@ public final class MainActivity extends Activity {
   });
   web.addJavascriptInterface(new Printer(),"MissMakiPrinter");
   web.setWebViewClient(new WebViewClient(){
-   @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){return BuildConfig.PHOTO_TEST||offlineTest||!allowed(r.getUrl().toString());}
+   @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){return !LocalAssets.navigationAllowed(r.getUrl().toString(),offlineTest,BuildConfig.PHOTO_TEST);}
    @Override public WebResourceResponse shouldInterceptRequest(WebView w,WebResourceRequest r){
-    String url=r.getUrl().toString(),prefix=HOME+"printer-test-local/";
-    if(offlineTest&&url.startsWith(prefix)){
-     String name=url.substring(prefix.length());
-     if(name.equals("tiff-worker.js")||name.equals("vendor/heic2any.js")||name.equals("vendor/UTIF.js")||name.equals("vendor/pako.js")){
-      try{return new WebResourceResponse("application/javascript","UTF-8",getAssets().open("gift-codecs/"+name));}catch(Exception e){return denied();}
-     }
-     return denied();
+    String url=r.getUrl().toString(),asset=LocalAssets.path(url);
+    if(offlineTest&&asset!=null){
+     try{
+      WebResourceResponse response=new WebResourceResponse(asset.endsWith(".html")?"text/html":"application/javascript","UTF-8",getAssets().open(asset));
+      response.setResponseHeaders(java.util.Collections.singletonMap("Cache-Control","no-store"));return response;
+     }catch(Exception e){return denied();}
     }
     if(offlineTest||BuildConfig.PHOTO_TEST)return denied();
     return super.shouldInterceptRequest(w,r);
    }
-   @Override public void onPageStarted(WebView w,String url,android.graphics.Bitmap icon){trusted=false;}
-   @Override public void onPageFinished(WebView w,String url){trusted=allowed(url);}
-   @Override public void onReceivedSslError(WebView w,SslErrorHandler h,android.net.http.SslError e){trusted=false;h.cancel();}
+   @Override public void onPageStarted(WebView w,String url,android.graphics.Bitmap icon){trusted=false;pageFailed=false;loadError.setVisibility(View.GONE);web.setVisibility(View.VISIBLE);}
+   @Override public void onPageFinished(WebView w,String url){trusted=!pageFailed&&LocalAssets.navigationAllowed(url,offlineTest,BuildConfig.PHOTO_TEST);}
+   @Override public void onReceivedError(WebView w,WebResourceRequest r,WebResourceError e){if(r.isForMainFrame())failedPage();}
+   @Override public void onReceivedHttpError(WebView w,WebResourceRequest r,WebResourceResponse e){if(r.isForMainFrame())failedPage();}
+   @Override public void onReceivedSslError(WebView w,SslErrorHandler h,android.net.http.SslError e){failedPage();h.cancel();}
   });
   LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);
-  LinearLayout bar=new LinearLayout(this);Button home=new Button(this);home.setText("Кухня");home.setOnClickListener(v->{offlineTest=false;web.getSettings().setAllowContentAccess(false);web.loadUrl(HOME);});Button test=new Button(this);test.setText("Тест принтера");test.setOnClickListener(v->openPrinterTest());if(!BuildConfig.PHOTO_TEST)bar.addView(home);bar.addView(test);layout.addView(bar);layout.addView(web,new LinearLayout.LayoutParams(-1,0,1));setContentView(layout);if(BuildConfig.PHOTO_TEST)openPrinterTest();else web.loadUrl(HOME);
+  LinearLayout bar=new LinearLayout(this);Button home=new Button(this);home.setText("Кухня");home.setOnClickListener(v->{offlineTest=false;web.getSettings().setAllowContentAccess(false);web.loadUrl(HOME);});Button test=new Button(this);test.setId(R.id.open_printer_test);test.setText("Тест принтера");test.setOnClickListener(v->openPrinterTest());if(!BuildConfig.PHOTO_TEST)bar.addView(home);bar.addView(test);layout.addView(bar);layout.addView(loadError);layout.addView(web,new LinearLayout.LayoutParams(-1,0,1));setContentView(layout);if(BuildConfig.PHOTO_TEST)openPrinterTest();else web.loadUrl(HOME);
  }
  private WebResourceResponse denied(){return new WebResourceResponse("text/plain","UTF-8",403,"Blocked",java.util.Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));}
- private void openPrinterTest(){
-  try{offlineTest=true;trusted=false;web.getSettings().setAllowContentAccess(true);java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();try(java.io.InputStream in=getAssets().open("printer-test.html")){byte[] buf=new byte[8192];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);}web.loadDataWithBaseURL(HOME+"printer-test-local/",new String(out.toByteArray(),StandardCharsets.UTF_8),"text/html","UTF-8",null);}catch(Exception e){android.widget.Toast.makeText(this,"Не удалось открыть тест",android.widget.Toast.LENGTH_LONG).show();}
+ private void failedPage(){
+  trusted=false;pageFailed=true;
+  loadError.setText(offlineTest?"Не удалось открыть встроенный фото-тест. Нажмите «Тест принтера», чтобы повторить.":"Не удалось открыть кухню. Проверьте соединение и повторите вход.");
+  loadError.setVisibility(View.VISIBLE);web.setVisibility(View.GONE);
  }
+ private void openPrinterTest(){
+  offlineTest=true;trusted=false;web.getSettings().setAllowContentAccess(true);
+  web.loadUrl(LocalAssets.PAGE);
+ }
+
  @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
   super.onActivityResult(requestCode,resultCode,data);
   if(requestCode!=PICK_PHOTO||photoCallback==null)return;

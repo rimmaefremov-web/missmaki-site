@@ -1,10 +1,10 @@
 const {test,expect}=require('@playwright/test'),fs=require('node:fs');
-const base='https://missmaki.ru/kitchen/printer-test-local/';
+const base='https://appassets.androidplatform.net/assets/printer-test.html',assetsBase='https://appassets.androidplatform.net/assets/gift-codecs/';
 function html(){let s=fs.readFileSync('android-printer/printer-test.html','utf8');for(const [marker,path] of [['COMPAT','shared/compat.js'],['THERMAL','shared/thermal.js'],['PRINTING','kitchen/printing.js'],['PHOTO_TEST','android-printer/photo-test.js']])s=s.replace('/* '+marker+' */',fs.readFileSync(path,'utf8'));return s;}
 async function open(page,context,ack=true){
  await context.addInitScript(({ack})=>{window.__sent=[];window.MissMakiPrinter={send(id,claim,data){__sent.push({id,claim,data});if(ack)queueMicrotask(()=>MMPrinting.nativeResult(id,claim,true));}};},{ack});
  const assets={'vendor/heic2any.js':'shared/vendor/heic2any.js','vendor/pako.js':'shared/vendor/pako.js','vendor/UTIF.js':'shared/vendor/UTIF.js','tiff-worker.js':'shared/tiff-worker.js'};
- await context.route('**/*',r=>{const url=r.request().url();if(url.startsWith('blob:')||url.startsWith('data:'))return r.continue();if(url===base)return r.fulfill({contentType:'text/html',body:html()});if(url.startsWith(base)&&assets[url.slice(base.length)])return r.fulfill({contentType:'application/javascript',body:fs.readFileSync(assets[url.slice(base.length)])});return r.abort();});
+ await context.route('**/*',r=>{const url=r.request().url();if(url.startsWith('blob:')||url.startsWith('data:'))return r.continue();if(url===base)return r.fulfill({contentType:'text/html',body:html()});if(url.startsWith(assetsBase)&&assets[url.slice(assetsBase.length)])return r.fulfill({contentType:'application/javascript',body:fs.readFileSync(assets[url.slice(assetsBase.length)])});return r.abort();});
  await page.goto(base);await expect(page.locator('#send-test')).toBeDisabled();
 }
 test('photo test: gallery formats, aspect/orientation, replacement/removal, no API or auto print',async({page,context})=>{
