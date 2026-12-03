@@ -14,7 +14,7 @@ import android.webkit.WebView;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.rule.ActivityTestRule;
-import androidx.test.espresso.intents.Intents;
+import androidx.test.espresso.intent.Intents;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
@@ -25,8 +25,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.Assert.*;
-import static androidx.test.espresso.intents.Intents.intending;
-import static androidx.test.espresso.intents.matcher.IntentMatchers.hasAction;
+import static androidx.test.espresso.intent.Intents.intending;
+import static androidx.test.espresso.intent.matcher.IntentMatchers.hasAction;
 
 /** Real Android 15 WebView, assets and chooser result. No orders, API or TCP print. */
 @RunWith(AndroidJUnit4.class)
