@@ -23,6 +23,10 @@ jobs:
           gradle-version: '8.9'
       - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - run: gradle -p android-printer assembleDebug --no-daemon
+      - name: Verify APK signature and disabled debugging
+        run: |
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose android-printer/app/build/outputs/apk/debug/app-debug.apk
+          test "$(apkanalyzer manifest debuggable android-printer/app/build/outputs/apk/debug/app-debug.apk)" = 'false'
       - uses: actions/upload-artifact@v4
         with:
           name: MissMaki-Kitchen-test-APK
