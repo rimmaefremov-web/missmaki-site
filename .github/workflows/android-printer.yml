@@ -65,7 +65,7 @@ jobs:
         if: env.MISSMAKI_RELEASE_READY != 'true'
         run: |
           mkdir -p android-printer/app/build/outputs/apk/release
-          curl --fail --location --retry 3 'https://github.com/rimmaefremov-web/missmaki-site/releases/download/kitchen-android-v1.0.1/MissMaki-Kitchen-1.0.1.apk' --output android-printer/app/build/outputs/apk/release/app-release.apk
+          cp android-printer/distribution/MissMaki-Kitchen-1.0.1.apk android-printer/app/build/outputs/apk/release/app-release.apk
           echo 'a96520fa232bb943657def046b6f2db9ba3c98df3fd6ee667a4d70c79ec152a5  android-printer/app/build/outputs/apk/release/app-release.apk' | sha256sum --check
           echo 'MISSMAKI_RELEASE_READY=true' >> "$GITHUB_ENV"
       - name: Verify permanent certificate and production package

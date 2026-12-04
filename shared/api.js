@@ -32,6 +32,8 @@
 /* MM_COMPAT_BUNDLE_END */
 /* global supabase */
 (()=>{
+ // Detect an older cached kiosk wrapper even before its checkout bootstrap is updated.
+ try{if(!window.MISSMAKI_KIOSK&&window.parent!==window&&/\/kiosk\.html$/.test(window.parent.location.pathname))Object.defineProperty(window,'MISSMAKI_KIOSK',{value:true});}catch(e){}
  const c=window.MISSMAKI_CONFIG;
  let client;
  async function timedFetch(url,init={}){
