@@ -1,7 +1,7 @@
 name: Install signed kitchen APK
 on:
   push:
-    paths: ['.github/workflows/apk-install.yml', 'android-printer/distribution/MissMaki-Kitchen-1.0.3-installfix.apk']
+    paths: ['.github/workflows/apk-install.yml', 'scripts/test-installed-apk.sh', 'android-printer/distribution/legacy-kitchen-test-install-fixture.apk', 'android-printer/distribution/MissMaki-Kitchen-1.0.3-installfix.apk']
   workflow_dispatch:
 permissions:
   contents: read
