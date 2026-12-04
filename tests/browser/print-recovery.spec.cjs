@@ -13,7 +13,7 @@ async function fixture(page,context,{printerOff=false,apiOff=false,loseAck=false
   if(name==='print_claim'){state.claims++;if(jobs.some(j=>j.status==='claimed'))return null;const j=jobs.find(j=>j.status==='queued');if(!j)return null;j.status='claimed';return {id:j.id,claim:j.claim,payload:j.payload};}
   if(name==='print_order'){jobs.push({id:args.p_request,claim:randomUUID(),status:'queued',payload:{kind:'receipt',order:{number:701,created_at:'2026-12-04T10:00:00Z',timing:'asap',fulfillment:'pickup',items:[{name:'Тест',quantity:1,price:100}],delivery:0,total:100}}});return args.p_request;}
   if(name==='print_defer'){const j=jobs.find(j=>j.id===args.p_job);j.status='queued';return;}
-  if(name==='print_result'){if(state.loseAck)throw Error('Ответ потерян');const j=jobs.find(j=>j.id===args.p_job);if(j&&j.claim===args.p_claim&&j.status==='claimed')j.status=args.p_status;return;}
+  if(name==='print_result'){if(state.loseAck)throw Error('Ответ потерян');const j=jobs.find(j=>j.id===args.p_job);if(j&&j.claim===args.p_claim&&(j.status==='claimed'||safeDefer&&j.status==='unknown'))j.status=args.p_status;return;}
   throw Error('Unexpected test RPC '+name);
  });
  await context.exposeBinding('__recordSend',async(_,id)=>{sends.push(id);return !state.printerOff;});
@@ -50,4 +50,9 @@ test('012: native proof of zero bytes returns job to queue and reconnect sends i
 test('manual receipt button prints ordinary accepted order without repeating its gift',async({page,context})=>{
  const f=await fixture(page,context,{safeDefer:true});await f.start();await f.tick();await expect.poll(()=>f.jobs[1].status).toBe('sent');await f.tick();await expect.poll(()=>f.jobs[2].status).toBe('sent');
  await page.evaluate(()=>{const card=document.createElement('article');MMPrinting.decorate({id:'fixture-order',number:701,status:'accepted',timing:'asap'},card);document.body.append(card);});await page.getByRole('button',{name:'🖨 Распечатать заказ'}).click();await f.tick();await expect.poll(()=>f.jobs.at(-1).status).toBe('sent');expect(f.jobs.at(-1).payload.kind).toBe('receipt');expect(f.sends.filter(id=>id===f.jobs[2].id)).toHaveLength(1);
+});
+
+test('012: lost server acknowledgement is saved across reload without retransmitting bytes',async({page,context})=>{
+ const f=await fixture(page,context,{safeDefer:true,loseAck:true});await f.start();await f.tick();await expect.poll(()=>f.sends.length).toBe(1);await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('mm-print-acks')||'[]').length)).toBe(1);
+ f.jobs[1].status='unknown';f.state.loseAck=false;await f.start();await f.tick();await expect.poll(()=>f.jobs[1].status).toBe('sent');await expect.poll(()=>f.jobs[2].status).toBe('sent');expect(f.sends).toHaveLength(2);
 });
