@@ -48,6 +48,19 @@ jobs:
           name: MissMaki-Photo-Test-APK
           path: android-printer/app/build/outputs/apk/photoTest/*.apk
           retention-days: 30
+      - name: Verify isolated automatic photo-test APK
+        run: |
+          apk='android-printer/distribution/MissMaki-Photo-Auto-1.0.apk'
+          echo '1d8831f51498b36086d58d216c4ce7269f6f643f9eefae3dab40447a899443e7  android-printer/distribution/MissMaki-Photo-Auto-1.0.apk' | sha256sum --check
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/photo-auto-certificate.txt"
+          grep -F 'Signer #1 certificate SHA-256 digest: 484a1f4e01642f6d6af4f4963eb6ecc0b07f42bef024c5ff494ac98eee459b81' "$RUNNER_TEMP/photo-auto-certificate.txt"
+          test "$(apkanalyzer manifest application-id "$apk")" = 'ru.missmaki.kitchenprinter.photoauto'
+          test "$(apkanalyzer manifest debuggable "$apk")" = 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MissMaki-Photo-Auto-Test-APK
+          path: android-printer/distribution/MissMaki-Photo-Auto-1.0.apk
+          retention-days: 90
       - name: Prepare permanent production signing
         env:
           MISSMAKI_ANDROID_SIGNING_V1: ${{ secrets.MISSMAKI_ANDROID_SIGNING_V1 }}

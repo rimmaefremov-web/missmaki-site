@@ -31,7 +31,14 @@ android {
    debuggable false
    jniDebuggable false
    buildConfigField 'boolean', 'PHOTO_TEST', 'true'
+   versionNameSuffix '-photo-auto1'
    manifestPlaceholders = [appLabel: 'MissMaki — фото-тест']
+  }
+  photoAuto {
+   initWith photoTest
+   applicationIdSuffix '.photoauto'
+   signingConfig signingConfigs.permanent
+   manifestPlaceholders = [appLabel: 'MissMaki — фото-тест Авто']
   }
  }
  testBuildType 'photoTest'
@@ -41,12 +48,13 @@ android {
 def printerAssets = layout.buildDirectory.dir('generated/printerAssets')
 android.sourceSets.main.assets.srcDir printerAssets
 tasks.register('preparePrinterTest') {
- inputs.files(rootProject.file('../shared/compat.js'), rootProject.file('../shared/thermal.js'), rootProject.file('../kitchen/printing.js'), rootProject.file('printer-test.html'), rootProject.file('photo-test.js'), rootProject.file('../shared/tiff-worker.js'), rootProject.file('../shared/vendor/heic2any.js'), rootProject.file('../shared/vendor/UTIF.js'), rootProject.file('../shared/vendor/pako.js'))
+ inputs.files(rootProject.file('../shared/compat.js'), rootProject.file('../shared/thermal.js'), rootProject.file('../kitchen/printing.js'), rootProject.file('printer-test.html'), rootProject.file('photo-test.js'), rootProject.file('auto-photo.js'), rootProject.file('../shared/tiff-worker.js'), rootProject.file('../shared/vendor/heic2any.js'), rootProject.file('../shared/vendor/UTIF.js'), rootProject.file('../shared/vendor/pako.js'))
  outputs.dir printerAssets
  doLast {
   def dir = printerAssets.get().asFile; dir.mkdirs()
   def page = rootProject.file('printer-test.html').getText('UTF-8')
   page = page.replace('/* COMPAT */',rootProject.file('../shared/compat.js').getText('UTF-8')).replace('/* THERMAL */',rootProject.file('../shared/thermal.js').getText('UTF-8')).replace('/* PRINTING */',rootProject.file('../kitchen/printing.js').getText('UTF-8'))
+  page=page.replace('/* AUTO_PHOTO */',rootProject.file('auto-photo.js').getText('UTF-8'))
   page=page.replace('/* PHOTO_TEST */',rootProject.file('photo-test.js').getText('UTF-8'))
   new File(dir,'printer-test.html').setText(page,'UTF-8')
   copy { from rootProject.file('../shared/tiff-worker.js'); into new File(dir,'gift-codecs') }
@@ -64,7 +72,7 @@ dependencies {
 }
 
 tasks.configureEach { task ->
- if(task.name == 'preReleaseBuild') {
+ if(task.name == 'preReleaseBuild' || task.name == 'prePhotoAutoBuild') {
  doFirst {
   if(!System.getenv('MISSMAKI_SIGNING_STORE') || !System.getenv('MISSMAKI_SIGNING_PASSWORD') || !System.getenv('MISSMAKI_SIGNING_ALIAS')) {
    throw new GradleException('Permanent signing is required: configure MISSMAKI_ANDROID_SIGNING_V1; unsigned production APK is not allowed.')
