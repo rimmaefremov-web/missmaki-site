@@ -4,6 +4,9 @@ android {
  compileSdk 35
  signingConfigs {
   permanent {
+   enableV1Signing true
+   enableV2Signing true
+   enableV3Signing true
    if(System.getenv('MISSMAKI_SIGNING_STORE')) {
     storeFile file(System.getenv('MISSMAKI_SIGNING_STORE'))
     storePassword System.getenv('MISSMAKI_SIGNING_PASSWORD')
@@ -42,7 +45,7 @@ android {
   }
  }
  testBuildType 'photoTest'
- defaultConfig { applicationId 'ru.missmaki.kitchenprinter'; testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'; minSdk 26; targetSdk 35; versionCode 102; versionName '1.0.2'; buildConfigField 'boolean', 'PHOTO_TEST', 'false'; manifestPlaceholders = [appLabel: 'MissMaki Кухня — печать'] }
+ defaultConfig { applicationId 'ru.missmaki.kitchenprinter'; testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'; minSdk 26; targetSdk 35; versionCode 103; versionName '1.0.3'; buildConfigField 'boolean', 'PHOTO_TEST', 'false'; manifestPlaceholders = [appLabel: 'MissMaki Кухня — печать'] }
 }
 
 def printerAssets = layout.buildDirectory.dir('generated/printerAssets')

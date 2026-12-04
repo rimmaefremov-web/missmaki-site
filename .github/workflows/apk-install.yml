@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [30, 35]
+        api: [30, 35, 36]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -42,3 +42,14 @@ jobs:
         with:
           name: Install-report-Android-${{ matrix.api }}
           path: /tmp/missmaki-install-report/
+
+  verified_download:
+    needs: install
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MissMaki-Kitchen-1.0.3-Android16-Verified
+          path: android-printer/distribution/MissMaki-Kitchen-1.0.3-installfix.apk
+          retention-days: 90
