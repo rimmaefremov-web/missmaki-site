@@ -1,0 +1,55 @@
+name: Install signed kitchen APK
+on:
+  push:
+    paths: ['.github/workflows/apk-install.yml', 'scripts/test-installed-apk.sh', 'android-printer/distribution/legacy-kitchen-test-install-fixture.apk', 'android-printer/distribution/MissMaki-Kitchen-1.0.3-installfix.apk']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 35, 36]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash scripts/test-installed-apk.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Install-report-Android-${{ matrix.api }}
+          path: /tmp/missmaki-install-report/
+
+  verified_download:
+    needs: install
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MissMaki-Kitchen-1.0.3-Android16-Verified
+          path: android-printer/distribution/MissMaki-Kitchen-1.0.3-installfix.apk
+          retention-days: 90
