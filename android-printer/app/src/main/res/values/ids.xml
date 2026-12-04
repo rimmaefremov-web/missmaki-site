@@ -1,0 +1,5 @@
+<resources>
+ <item name="kitchen_web" type="id" />
+ <item name="printer_load_error" type="id" />
+ <item name="open_printer_test" type="id" />
+</resources>

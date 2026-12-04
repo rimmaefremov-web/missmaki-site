@@ -32,6 +32,8 @@
 /* MM_COMPAT_BUNDLE_END */
 /* global supabase */
 (()=>{
+ // Detect an older cached kiosk wrapper even before its checkout bootstrap is updated.
+ try{if(!window.MISSMAKI_KIOSK&&window.parent!==window&&/\/kiosk\.html$/.test(window.parent.location.pathname))Object.defineProperty(window,'MISSMAKI_KIOSK',{value:true});}catch(e){}
  const c=window.MISSMAKI_CONFIG;
  let client;
  async function timedFetch(url,init={}){
@@ -89,7 +91,7 @@
     worker.postMessage(challenge);
    });
   },
-  async rawRpc(name,args={}){const {data,error}=await this.client().rpc(name,args);if(error){if(error.code==='PGRST202'&&name.startsWith('guest_'))throw Error('В тестовой базе ещё не подключён модуль гостевых заказов (миграция 003). Заказ не отправлен.');throw error;}return data;},
+  async rawRpc(name,args={}){if(window.MISSMAKI_KIOSK&&(name==='create_order_with_gift'||args.p_gift!=null||args.p?.giftFingerprint))throw Error('Подарки доступны только на основном сайте с личного устройства');const {data,error}=await this.client().rpc(name,args);if(error){if(error.code==='PGRST202'&&name.startsWith('guest_'))throw Error('В тестовой базе ещё не подключён модуль гостевых заказов (миграция 003). Заказ не отправлен.');throw error;}return data;},
   async guestProof(token,scope,request=null,payload={}){
    const challenge=await this.rawRpc('guest_challenge',{p_token:token,p_scope:scope,p_request:request,p_payload:payload});
    return {p_challenge:challenge,p_solution:await this.solve(challenge)};

@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "alias": "missmaki-kitchen",
+  "certificateSha256": "484a1f4e01642f6d6af4f4963eb6ecc0b07f42bef024c5ff494ac98eee459b81",
+  "applicationId": "ru.missmaki.kitchenprinter.production"
+}

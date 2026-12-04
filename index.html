@@ -3,7 +3,7 @@
 <!-- Yandex.Metrika counter: separate consent, no noscript tracking -->
 <script src="shared/analytics.js" defer></script>
 <script src="shared/order-history.js" defer></script>
-<script src="shared/phone.js?v=010" defer></script><script src="shared/compat.js"></script><link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon.ico">
+<script src="shared/phone.js?v=010" defer></script><script src="shared/thermal.js?v=launch11c" defer></script><script src="shared/gift.js?v=launch11c" defer></script><script src="shared/compat.js"></script><link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon.ico">
 <link rel="icon" type="image/png" sizes="48x48" href="/missmaki-favicon-48.png">
 <link rel="icon" type="image/png" sizes="96x96" href="/missmaki-favicon-96.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/missmaki-favicon-192.png">
@@ -157,6 +157,7 @@ async function checkoutOnce(){
   }).sort((a,b)=>a.sku.localeCompare(b.sku));
   const timing=isPreorder()?'preorder':'asap';const requestedDate=document.getElementById('preorder-date').value;const requestedTime=document.getElementById('preorder-time').value;if(timing==='preorder'&&(!requestedDate||!requestedTime))return alert('Выберите дату и время предзаказа');
   const giftComment=birthdayGift?'🎂 ПОДАРОЧНЫЙ РОЛЛ 0 ₽ (стоимость 500 ₽). При получении проверить ОРИГИНАЛ документа: день рождения именно сегодня. Без документа получить 500 ₽ за ролл.':'';const content={birthdayGift,birthdayGiftPrice:500,timing,requestedDate:timing==='preorder'?requestedDate:'',requestedTime:timing==='preorder'?requestedTime:'',name,phone,area:method()==='pickup'?'Самовывоз':area,address:method()==='pickup'?'п. Южный, ул. Северная, 16/1':address,fulfillment:method(),comment:[comment,giftComment].filter(Boolean).join("\n"),items,subtotal,delivery,total};
+  const capturedGiftFingerprint=window.MMGift?.enabled?await MMGift.capture():null;
   // Separate successive walk-up customers with identical anonymous pickup baskets.
   // Keep the intent through failures/reloads; rotate it only after server acknowledgement.
   if(content.fulfillment==='pickup'){
@@ -166,6 +167,8 @@ async function checkoutOnce(){
     try{localStorage.setItem('mm-pickup-intent',JSON.stringify({id:pickupIntent,createdAt:Date.now()}));}catch(e){}
    }
   }
+  if(capturedGiftFingerprint)content.giftFingerprint=capturedGiftFingerprint;
+  if(!content.giftFingerprint&&!window.MMGift?.replacementRequest){try{const draft=JSON.parse(localStorage.getItem('mm-pending-submission'));if(draft?.payload?.giftFingerprint)content.giftFingerprint=draft.payload.giftFingerprint;}catch(e){}}
   const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(content)));
   const fingerprint=Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
   const recordKey='missmaki-order:'+fingerprint;
@@ -173,6 +176,7 @@ async function checkoutOnce(){
   if(shared&&Date.now()-(shared.confirmedAt||shared.createdAt)<(shared.state==='sent'?10*60000:7*86400000)&&/^[a-f0-9-]{36}$/.test(shared.requestId))pending={fingerprint,requestId:shared.requestId};
   if(!pending){try{pending=JSON.parse(sessionStorage.getItem('missmaki-pending-order'))}catch(e){}}
   if(!pending||pending.fingerprint!==fingerprint||!/^[a-f0-9-]{36}$/.test(pending.requestId))pending={fingerprint,requestId:MMCompat.uuid()};
+  if(window.MMGift?.replacementRequest)pending={fingerprint,requestId:MMGift.replacementRequest};
   // Store only a digest and ID. Reuse the ID after a lost response; never auto-retry.
   try{
    const now=Date.now();for(let i=localStorage.length-1;i>=0;i--){const key=localStorage.key(i);if(key&&key.startsWith('missmaki-order:')){try{const entry=JSON.parse(localStorage.getItem(key));if(now-entry.createdAt>=7*86400000)localStorage.removeItem(key)}catch(e){localStorage.removeItem(key)}}}
@@ -222,4 +226,4 @@ async function submitReview(event){
  status.textContent='Приём отзывов пока настраивается. Пожалуйста, попробуйте позже.';
  return false;
 }
-</script><script src="shared/customer.js?v=010" defer></script><footer style="max-width:780px;margin:0 auto;padding:0 18px 24px;text-align:center"><p style="max-width:680px;margin:14px auto;color:#888;font-size:12px;line-height:1.5">Изображения на сайте носят иллюстративный характер. Фактический внешний вид и оформление готовых блюд могут отличаться от представленных изображений.</p></footer></body></html>
+</script><script src="shared/customer.js?v=launch11c" defer></script><footer style="max-width:780px;margin:0 auto;padding:0 18px 24px;text-align:center"><p style="max-width:680px;margin:14px auto;color:#888;font-size:12px;line-height:1.5">Изображения на сайте носят иллюстративный характер. Фактический внешний вид и оформление готовых блюд могут отличаться от представленных изображений.</p></footer></body></html>

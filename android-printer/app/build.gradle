@@ -1,0 +1,74 @@
+plugins { id 'com.android.application' }
+android {
+ namespace 'ru.missmaki.kitchenprinter'
+ compileSdk 35
+ signingConfigs {
+  permanent {
+   if(System.getenv('MISSMAKI_SIGNING_STORE')) {
+    storeFile file(System.getenv('MISSMAKI_SIGNING_STORE'))
+    storePassword System.getenv('MISSMAKI_SIGNING_PASSWORD')
+    keyAlias System.getenv('MISSMAKI_SIGNING_ALIAS')
+    keyPassword System.getenv('MISSMAKI_SIGNING_PASSWORD')
+    storeType 'PKCS12'
+   }
+  }
+ }
+ buildFeatures { buildConfig true }
+ buildTypes {
+  release {
+   applicationIdSuffix '.production'
+   signingConfig signingConfigs.permanent
+   debuggable false
+   jniDebuggable false
+   minifyEnabled false
+   manifestPlaceholders = [appLabel: 'MissMaki Кухня']
+  }
+  debug { debuggable false; jniDebuggable false }
+  photoTest {
+   initWith debug
+   applicationIdSuffix '.phototest'
+   signingConfig signingConfigs.debug
+   debuggable false
+   jniDebuggable false
+   buildConfigField 'boolean', 'PHOTO_TEST', 'true'
+   manifestPlaceholders = [appLabel: 'MissMaki — фото-тест']
+  }
+ }
+ testBuildType 'photoTest'
+ defaultConfig { applicationId 'ru.missmaki.kitchenprinter'; testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'; minSdk 26; targetSdk 35; versionCode 101; versionName '1.0.1'; buildConfigField 'boolean', 'PHOTO_TEST', 'false'; manifestPlaceholders = [appLabel: 'MissMaki Кухня — печать'] }
+}
+
+def printerAssets = layout.buildDirectory.dir('generated/printerAssets')
+android.sourceSets.main.assets.srcDir printerAssets
+tasks.register('preparePrinterTest') {
+ inputs.files(rootProject.file('../shared/compat.js'), rootProject.file('../shared/thermal.js'), rootProject.file('../kitchen/printing.js'), rootProject.file('printer-test.html'), rootProject.file('photo-test.js'), rootProject.file('../shared/tiff-worker.js'), rootProject.file('../shared/vendor/heic2any.js'), rootProject.file('../shared/vendor/UTIF.js'), rootProject.file('../shared/vendor/pako.js'))
+ outputs.dir printerAssets
+ doLast {
+  def dir = printerAssets.get().asFile; dir.mkdirs()
+  def page = rootProject.file('printer-test.html').getText('UTF-8')
+  page = page.replace('/* COMPAT */',rootProject.file('../shared/compat.js').getText('UTF-8')).replace('/* THERMAL */',rootProject.file('../shared/thermal.js').getText('UTF-8')).replace('/* PRINTING */',rootProject.file('../kitchen/printing.js').getText('UTF-8'))
+  page=page.replace('/* PHOTO_TEST */',rootProject.file('photo-test.js').getText('UTF-8'))
+  new File(dir,'printer-test.html').setText(page,'UTF-8')
+  copy { from rootProject.file('../shared/tiff-worker.js'); into new File(dir,'gift-codecs') }
+  copy { from(rootProject.file('../shared/vendor')) { include 'heic2any.js*','UTIF.js*','pako.js*' }; into new File(dir,'gift-codecs/vendor') }
+ }
+}
+tasks.named('preBuild').configure { dependsOn 'preparePrinterTest' }
+
+dependencies {
+ testImplementation 'junit:junit:4.13.2'
+ androidTestImplementation 'androidx.test:runner:1.6.2'
+ androidTestImplementation 'androidx.test:rules:1.6.1'
+ androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+ androidTestImplementation 'androidx.test.espresso:espresso-intents:3.6.1'
+}
+
+tasks.configureEach { task ->
+ if(task.name == 'preReleaseBuild') {
+ doFirst {
+  if(!System.getenv('MISSMAKI_SIGNING_STORE') || !System.getenv('MISSMAKI_SIGNING_PASSWORD') || !System.getenv('MISSMAKI_SIGNING_ALIAS')) {
+   throw new GradleException('Permanent signing is required: configure MISSMAKI_ANDROID_SIGNING_V1; unsigned production APK is not allowed.')
+  }
+ }
+}
+}
