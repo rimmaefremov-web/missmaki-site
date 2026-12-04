@@ -42,7 +42,7 @@ android {
   }
  }
  testBuildType 'photoTest'
- defaultConfig { applicationId 'ru.missmaki.kitchenprinter'; testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'; minSdk 26; targetSdk 35; versionCode 101; versionName '1.0.1'; buildConfigField 'boolean', 'PHOTO_TEST', 'false'; manifestPlaceholders = [appLabel: 'MissMaki Кухня — печать'] }
+ defaultConfig { applicationId 'ru.missmaki.kitchenprinter'; testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'; minSdk 26; targetSdk 35; versionCode 102; versionName '1.0.2'; buildConfigField 'boolean', 'PHOTO_TEST', 'false'; manifestPlaceholders = [appLabel: 'MissMaki Кухня — печать'] }
 }
 
 def printerAssets = layout.buildDirectory.dir('generated/printerAssets')

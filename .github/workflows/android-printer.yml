@@ -74,21 +74,26 @@ jobs:
       - name: Build permanently signed production APK
         if: env.MISSMAKI_RELEASE_READY == 'true'
         run: gradle -p android-printer assembleRelease --no-daemon --max-workers=2
-      - name: Import verified signed 1.0.1 when private signing is not configured in Actions
+      - name: Import verified signed 1.0.2 when private signing is not configured in Actions
         if: env.MISSMAKI_RELEASE_READY != 'true'
         run: |
           mkdir -p android-printer/app/build/outputs/apk/release
-          cp android-printer/distribution/MissMaki-Kitchen-1.0.1.apk android-printer/app/build/outputs/apk/release/app-release.apk
-          echo 'a96520fa232bb943657def046b6f2db9ba3c98df3fd6ee667a4d70c79ec152a5  android-printer/app/build/outputs/apk/release/app-release.apk' | sha256sum --check
+          cp android-printer/distribution/MissMaki-Kitchen-1.0.2.apk android-printer/app/build/outputs/apk/release/app-release.apk
+          echo 'ec9b7b7f2e521264119fefc07cc8c17634428c480e818a1e9bcd1c4a24516481  android-printer/app/build/outputs/apk/release/app-release.apk' | sha256sum --check
           echo 'MISSMAKI_RELEASE_READY=true' >> "$GITHUB_ENV"
       - name: Verify permanent certificate and production package
         if: env.MISSMAKI_RELEASE_READY == 'true'
         run: python scripts/verify-release-apk.py android-printer/app/build/outputs/apk/release/app-release.apk --sdk "$ANDROID_HOME"
+      - name: Name final APK uniquely
+        if: env.MISSMAKI_RELEASE_READY == 'true'
+        run: |
+          mkdir -p android-printer/app/build/final-download
+          cp android-printer/app/build/outputs/apk/release/app-release.apk android-printer/app/build/final-download/MissMaki-Kitchen-1.0.2.apk
       - uses: actions/upload-artifact@v4
         if: env.MISSMAKI_RELEASE_READY == 'true'
         with:
-          name: MissMaki-Kitchen-Production-APK
-          path: android-printer/app/build/outputs/apk/release/*.apk
+          name: MissMaki-Kitchen-1.0.2-APK
+          path: android-printer/app/build/final-download/MissMaki-Kitchen-1.0.2.apk
           retention-days: 90
 
   webview:
