@@ -41,10 +41,11 @@ async function loadMenu() {
   try {
     const [response, checkout] = await Promise.all([
       fetch(menuUrl, { mode: 'same-origin' }),
-      fetch(new URL('kiosk/checkout.js?v=1', menuUrl), { mode: 'same-origin' }),
+      fetch(new URL('kiosk/checkout.js?v=2', menuUrl), { mode: 'same-origin' }),
     ]);
     if (!response.ok || !checkout.ok) throw new Error('Menu unavailable');
     const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+    page.querySelectorAll('script[src]').forEach(s => {if(/(?:^|\/)gift\.js(?:[?#]|$)/.test(s.getAttribute('src')))s.remove();});
     const setup = page.createElement('script');
     setup.textContent = (await checkout.text()).replace(/<\/script/gi, '<\\/script');
     page.querySelectorAll('input, textarea, select, form').forEach(field => {

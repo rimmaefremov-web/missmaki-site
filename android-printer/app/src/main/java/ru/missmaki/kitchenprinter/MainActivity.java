@@ -56,7 +56,7 @@ public final class MainActivity extends Activity {
   });
   web.addJavascriptInterface(new Printer(),"MissMakiPrinter");
   web.setWebViewClient(new WebViewClient(){
-   @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){return !LocalAssets.navigationAllowed(r.getUrl().toString(),offlineTest,BuildConfig.PHOTO_TEST);}
+   @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){if(LocalAssets.navigationAllowed(r.getUrl().toString(),offlineTest,BuildConfig.PHOTO_TEST))return false;if(r.isForMainFrame())failedPage();return true;}
    @Override public WebResourceResponse shouldInterceptRequest(WebView w,WebResourceRequest r){
     String url=r.getUrl().toString(),asset=LocalAssets.path(url);
     if(offlineTest&&asset!=null){
@@ -68,7 +68,7 @@ public final class MainActivity extends Activity {
     if(offlineTest||BuildConfig.PHOTO_TEST)return denied();
     return super.shouldInterceptRequest(w,r);
    }
-   @Override public void onPageStarted(WebView w,String url,android.graphics.Bitmap icon){trusted=false;pageFailed=false;loadError.setVisibility(View.GONE);web.setVisibility(View.VISIBLE);}
+   @Override public void onPageStarted(WebView w,String url,android.graphics.Bitmap icon){trusted=false;if(!LocalAssets.navigationAllowed(url,offlineTest,BuildConfig.PHOTO_TEST)){failedPage();return;}pageFailed=false;loadError.setVisibility(View.GONE);web.setVisibility(View.VISIBLE);}
    @Override public void onPageFinished(WebView w,String url){trusted=!pageFailed&&LocalAssets.navigationAllowed(url,offlineTest,BuildConfig.PHOTO_TEST);}
    @Override public void onReceivedError(WebView w,WebResourceRequest r,WebResourceError e){if(r.isForMainFrame())failedPage();}
    @Override public void onReceivedHttpError(WebView w,WebResourceRequest r,WebResourceResponse e){if(r.isForMainFrame())failedPage();}

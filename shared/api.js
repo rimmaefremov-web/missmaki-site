@@ -89,7 +89,7 @@
     worker.postMessage(challenge);
    });
   },
-  async rawRpc(name,args={}){const {data,error}=await this.client().rpc(name,args);if(error){if(error.code==='PGRST202'&&name.startsWith('guest_'))throw Error('В тестовой базе ещё не подключён модуль гостевых заказов (миграция 003). Заказ не отправлен.');throw error;}return data;},
+  async rawRpc(name,args={}){if(window.MISSMAKI_KIOSK&&(name==='create_order_with_gift'||args.p_gift!=null||args.p?.giftFingerprint))throw Error('Подарки доступны только на основном сайте с личного устройства');const {data,error}=await this.client().rpc(name,args);if(error){if(error.code==='PGRST202'&&name.startsWith('guest_'))throw Error('В тестовой базе ещё не подключён модуль гостевых заказов (миграция 003). Заказ не отправлен.');throw error;}return data;},
   async guestProof(token,scope,request=null,payload={}){
    const challenge=await this.rawRpc('guest_challenge',{p_token:token,p_scope:scope,p_request:request,p_payload:payload});
    return {p_challenge:challenge,p_solution:await this.solve(challenge)};

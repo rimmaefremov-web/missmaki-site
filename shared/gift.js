@@ -1,6 +1,7 @@
 /* Optional feature: absent/uninstalled/disabled server capability leaves checkout unchanged. */
 (()=>{
  'use strict';
+ if(window.MISSMAKI_KIOSK)return;
  let photo=null,working=false,pending=null,field,preview,message,status,enabled=false,replacement=null,cancelButton;
  try{const id=sessionStorage.getItem('mm-gift-replacement');if(/^[a-f0-9-]{36}$/.test(id||''))replacement=id;}catch(e){}
  const MAX_FILE=12*1024*1024,MAX_PIXELS=40000000;

@@ -1,6 +1,7 @@
 // Use a separate, temporary storage area for each customer. The kitchen watcher
 // keeps its session until the kiosk replaces this document.
 (() => {
+  Object.defineProperty(window, 'MISSMAKI_KIOSK', {value:true});
   for (const name of ['localStorage', 'sessionStorage']) {
     const entries = new Map();
     Object.defineProperty(window, name, {

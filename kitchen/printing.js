@@ -43,11 +43,6 @@
     const badge=document.createElement('div');badge.className='gift-order-badge';badge.style.cssText='background:#DDF3D8;color:#000;border-radius:12px;padding:12px;margin-bottom:10px;font-size:18px;line-height:1.4';
     badge.append(text('strong','📸 К заказу добавлен подарок!'),text('div',[gift.photo?'фотография':'',gift.message?'послание':''].filter(Boolean).join(' + ')));
     if(gift.deleted)badge.append(text('div','Фото и послание удалены · повторная печать недоступна'));
-    if(o.status==='accepted'){
-     const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.checked=gift.packed===true;label.style.cssText='display:flex;gap:10px;align-items:center;margin-top:12px;font-weight:bold';
-     label.append(check,document.createTextNode('Подарок вложен в заказ'));badge.append(label);
-     check.onchange=async()=>{const value=check.checked;check.disabled=true;try{const saved=await MM.rpc('gift_set_packed',{p_order:o.id,p_packed:value});gift.packed=saved===true;check.checked=gift.packed;}catch(e){check.checked=gift.packed===true;status.textContent=MMCompat.message(e);}finally{check.disabled=false;}};
-    }else if(gift.packed)badge.append(text('div','✓ Подарок вложен в заказ'));
     box.append(badge);
    }
    const status=text('p',jobs.map(j=>`${j.kind==='gift'?'Подарок':'Предзаказ'}: ${labels[j.status]}`).join('\n'));status.style.whiteSpace='pre-line';status.setAttribute('role','status');box.append(status);
