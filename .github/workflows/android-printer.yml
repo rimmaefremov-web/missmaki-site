@@ -48,6 +48,19 @@ jobs:
           name: MissMaki-Photo-Test-APK
           path: android-printer/app/build/outputs/apk/photoTest/*.apk
           retention-days: 30
+      - name: Verify isolated automatic photo-test APK
+        run: |
+          apk='android-printer/distribution/MissMaki-Photo-Auto-1.0.apk'
+          echo '1d8831f51498b36086d58d216c4ce7269f6f643f9eefae3dab40447a899443e7  android-printer/distribution/MissMaki-Photo-Auto-1.0.apk' | sha256sum --check
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/photo-auto-certificate.txt"
+          grep -F 'Signer #1 certificate SHA-256 digest: 484a1f4e01642f6d6af4f4963eb6ecc0b07f42bef024c5ff494ac98eee459b81' "$RUNNER_TEMP/photo-auto-certificate.txt"
+          test "$(apkanalyzer manifest application-id "$apk")" = 'ru.missmaki.kitchenprinter.photoauto'
+          test "$(apkanalyzer manifest debuggable "$apk")" = 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MissMaki-Photo-Auto-Test-APK
+          path: android-printer/distribution/MissMaki-Photo-Auto-1.0.apk
+          retention-days: 90
       - name: Prepare permanent production signing
         env:
           MISSMAKI_ANDROID_SIGNING_V1: ${{ secrets.MISSMAKI_ANDROID_SIGNING_V1 }}
@@ -61,21 +74,26 @@ jobs:
       - name: Build permanently signed production APK
         if: env.MISSMAKI_RELEASE_READY == 'true'
         run: gradle -p android-printer assembleRelease --no-daemon --max-workers=2
-      - name: Import verified signed 1.0.1 when private signing is not configured in Actions
+      - name: Import verified signed 1.0.2 when private signing is not configured in Actions
         if: env.MISSMAKI_RELEASE_READY != 'true'
         run: |
           mkdir -p android-printer/app/build/outputs/apk/release
-          cp android-printer/distribution/MissMaki-Kitchen-1.0.1.apk android-printer/app/build/outputs/apk/release/app-release.apk
-          echo 'a96520fa232bb943657def046b6f2db9ba3c98df3fd6ee667a4d70c79ec152a5  android-printer/app/build/outputs/apk/release/app-release.apk' | sha256sum --check
+          cp android-printer/distribution/MissMaki-Kitchen-1.0.2.apk android-printer/app/build/outputs/apk/release/app-release.apk
+          echo 'ec9b7b7f2e521264119fefc07cc8c17634428c480e818a1e9bcd1c4a24516481  android-printer/app/build/outputs/apk/release/app-release.apk' | sha256sum --check
           echo 'MISSMAKI_RELEASE_READY=true' >> "$GITHUB_ENV"
       - name: Verify permanent certificate and production package
         if: env.MISSMAKI_RELEASE_READY == 'true'
         run: python scripts/verify-release-apk.py android-printer/app/build/outputs/apk/release/app-release.apk --sdk "$ANDROID_HOME"
+      - name: Name final APK uniquely
+        if: env.MISSMAKI_RELEASE_READY == 'true'
+        run: |
+          mkdir -p android-printer/app/build/final-download
+          cp android-printer/app/build/outputs/apk/release/app-release.apk android-printer/app/build/final-download/MissMaki-Kitchen-1.0.2.apk
       - uses: actions/upload-artifact@v4
         if: env.MISSMAKI_RELEASE_READY == 'true'
         with:
-          name: MissMaki-Kitchen-Production-APK
-          path: android-printer/app/build/outputs/apk/release/*.apk
+          name: MissMaki-Kitchen-1.0.2-APK
+          path: android-printer/app/build/final-download/MissMaki-Kitchen-1.0.2.apk
           retention-days: 90
 
   webview:

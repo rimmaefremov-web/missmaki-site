@@ -62,6 +62,8 @@ public class LocalWebViewTest {
  }
  @Test public void opensPackagedHtmlInsteadOfBlockedDataUrl() throws Exception {
   assertEquals("\""+LocalAssets.PAGE+"\"",js("location.href"));
+  assertEquals("\"auto\"",js("document.getElementById('correction').value"));
+  assertEquals("\"object\"",js("typeof MMAutoPhoto"));
   assertEquals("\"0/200\"",js("document.getElementById('count').textContent"));
   assertEquals("true",js("typeof MissMakiPrinter.send==='function' && MissMakiPrinter.deviceId().length>0"));
   assertEquals("\"undefined\"",js("typeof MM"));

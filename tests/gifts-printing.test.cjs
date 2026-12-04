@@ -43,6 +43,14 @@ test('gift migration: private pixels, atomic checkout, all four order types, one
   await db.query('select public.gift_set_packed($1,true)',[r.id]);
   const overview=(await db.query('select public.print_overview($1) r',[[r.id]])).rows[0].r;assert.equal(overview.jobs.length,timing==='preorder'?2:1);
   await db.query('select public.order_status($1,$2,$3,$4)',[r.id,'accepted',30,2]);assert.equal((await db.query('select public.print_overview($1) r',[[r.id]])).rows[0].r.jobs.length,overview.jobs.length);
+  // Morning acceptance needs no tablet: queued jobs survive age/cleanup before any claim.
+  await db.exec('reset role');
+  await db.query("update missmaki_guard.print_jobs set created_at=now()-interval '6 hours' where order_id=$1",[r.id]);
+  await db.query('select missmaki_guard.cron_cleanup()');await role(admin);
+  const waiting=(await db.query('select public.print_overview($1) r',[[r.id]])).rows[0].r;
+  assert(waiting.jobs.every(j=>j.status==='queued'));assert.equal(waiting.jobs.length,overview.jobs.length);
+  const waitingGift=(await db.query('select public.print_payload($1,$2) r',[r.id,'gift'])).rows[0].r;
+  assert.equal(waitingGift.message,gift.message);assert.equal(waitingGift.raster.trim(),gift.raster);
   await assert.rejects(db.query('select public.print_claim($1)',[randomUUID()]),/основной/);
   await assert.rejects(db.query('select public.print_claim($1,null,null)',[randomUUID()]),/Доступ/);
   const job=overview.jobs.find(j=>j.kind==='gift');const claim=(await db.query('select public.print_claim($1,$2,false) r',[device,job.id])).rows[0].r;assert.equal(claim.payload.number,r.number);assert.equal(claim.id,job.id);assert.equal((await db.query('select public.print_claim($1,$2,false) r',[device,job.id])).rows[0].r,null);
