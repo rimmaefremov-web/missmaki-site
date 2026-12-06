@@ -126,6 +126,8 @@ def main():
         result=admin.apply(item);print('Migration',item['version'],result[0]['state'])
     final=admin.sql("select (public.preorder_schedule(null)->>'leadMinutes') minutes")
     if final!=[{'minutes':'120'}]:raise Failure('Post-migration check failed')
+    admin.sql((ROOT/'scripts/maintenance/verify-preorders.sql').read_text(),True)
+    print('Installed preorder guard verified for delivery and pickup on temporary data only')
     print('Server policy verified; frontend deployment may proceed')
 if __name__=='__main__':
     try:main()
