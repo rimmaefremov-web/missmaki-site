@@ -4,6 +4,8 @@ test('013: UTC+3 two-hour boundary, closing, busy slots, both fulfillments and n
  await db.exec("create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key);create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;create publication supabase_realtime;");
  await db.exec(fs.readFileSync('supabase/migrations/001_kitchen.sql','utf8'));await db.exec('create schema missmaki_guard');
  const sql=fs.readFileSync('supabase/migrations/013_preorder_lead_time.sql','utf8');assert.equal(sql,fs.readFileSync('supabase/INSTALL_PREORDER_013.sql','utf8'));await db.exec(sql);await db.exec(sql);
+ await db.exec(fs.readFileSync('scripts/maintenance/verify-preorders.sql','utf8'));
+ assert.equal((await db.query('select count(*)::int n from public.orders')).rows[0].n,0);
  for(const [now,first] of [['2030-01-02T09:00:00Z','14:00'],['2030-01-02T12:30:00Z','17:30'],['2030-01-02T15:15:00Z','20:30'],['2030-01-02T18:00:00Z','23:00']]){
   const r=await db.query("select to_char(slot,'HH24:MI') t from missmaki_guard.preorder_free_slots('2030-01-02',$1)",[now]);assert.equal(r.rows[0].t,first);
  }
