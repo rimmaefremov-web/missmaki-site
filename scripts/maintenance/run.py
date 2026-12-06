@@ -82,6 +82,31 @@ def storage_headers():
         if role!='service_role': raise Failure('Public/client key is not a backup credential')
     return {'apikey':key,'Authorization':'Bearer '+key}
 
+def encrypted_snapshot_sql(schema,snapshot,public):
+    # TatNet clips individual SQL cells at ~4 KiB. Keep every base64 cell <=2 KiB.
+    # One MATERIALIZED encryption preserves a single consistent DB snapshot;
+    # 64 columns x 1000 rows can transfer the existing 64 MiB safety ceiling.
+    columns=','.join("substring(c from pos+%d for 2048) c%d"%(i*2048,i) for i in range(64))
+    return "with encrypted as materialized(select %s.pgp_pub_encrypt((%s)::text,%s.dearmor(%s),'compress-algo=1') cipher), encoded as materialized(select encode(cipher,'base64') c,octet_length(cipher) bytes,encode(sha256(cipher),'hex') checksum from encrypted) select pos,bytes,checksum,%s from encoded cross join lateral generate_series(1,length(c),131072) pos order by pos"%(schema,snapshot,schema,literal(public),columns)
+
+def decode_snapshot(parts):
+    if not parts:raise Failure('Missing complete encrypted snapshot')
+    try:
+        size=int(parts[0]['bytes']);digest=parts[0]['checksum']
+        if not 64<size<64*1024*1024 or not re.fullmatch('[a-f0-9]{64}',digest):raise ValueError()
+        chunks=[]
+        for i,row in enumerate(parts):
+            if int(row['pos'])!=1+i*131072 or int(row['bytes'])!=size or row['checksum']!=digest:raise ValueError()
+            for col in range(64):
+                cell=row['c'+str(col)]
+                if not isinstance(cell,str) or len(cell)>2048:raise ValueError()
+                chunks.append(cell)
+        encrypted=base64.b64decode(re.sub(r'\s','', ''.join(chunks)),validate=True)
+        if len(encrypted)!=size or hashlib.sha256(encrypted).hexdigest()!=digest:raise ValueError()
+        return encrypted
+    except Exception:
+        raise Failure('Encrypted snapshot parts are incomplete or damaged; backup/updates blocked') from None
+
 def backup(admin):
     # Only the public encryption key is sent to Russia. Plain customer data never enter this runner.
     public=(ROOT/'ops/backup-public.asc').read_text()
@@ -93,12 +118,10 @@ def backup(admin):
     if len(funcs)!=1: raise Failure('Server pgcrypto encryption unavailable; backup/updates blocked')
     schema=funcs[0]['schema']
     snapshot="jsonb_build_object('format','missmaki-business','version',1,'createdAt',now(),'project',%s,'pickupCounter',(select jsonb_build_object('lastValue',last_value,'issued',issued) from missmaki_guard.pickup_counter where singleton),'orders',(select coalesce(jsonb_agg(to_jsonb(o) order by o.number),'[]') from public.orders o),'reviews',(select coalesce(jsonb_agg(to_jsonb(r) order by r.created_at),'[]') from public.reviews r),'audit',(select coalesce(jsonb_agg(to_jsonb(a) order by a.id),'[]') from public.audit a))"%literal(CFG['projectUrl'])
-    sql="select encode(%s.pgp_pub_encrypt((%s)::text,%s.dearmor(%s),'compress-algo=1'),'base64') ciphertext"%(schema,snapshot,schema,literal(public))
+    sql=encrypted_snapshot_sql(schema,snapshot,public)
     print('Backup phase: server-encrypted snapshot',flush=True)
     result=admin.sql(sql)
-    if len(result)!=1: raise Failure('Missing complete encrypted snapshot')
-    encrypted=base64.b64decode(result[0]['ciphertext'])
-    if not 64<len(encrypted)<64*1024*1024: raise Failure('Unexpected backup size')
+    encrypted=decode_snapshot(result)
     headers=storage_headers();base=CFG['projectUrl']+'/storage/v1';bucket=CFG['bucket']
     buckets=http(base+'/bucket',headers=headers)
     existing=next((b for b in buckets if b.get('id')==bucket),None)
