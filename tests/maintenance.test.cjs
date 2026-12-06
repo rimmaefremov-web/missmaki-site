@@ -1,4 +1,15 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),{PGlite}=require('@electric-sql/pglite'),{spawnSync}=require('node:child_process');
+test('encrypted SQL export stays below TatNet cell limit and encrypts the snapshot once',async()=>{
+ const db=new PGlite();try{
+ await db.exec("create schema extensions;create sequence public.encryption_calls;create function extensions.dearmor(text) returns bytea language sql as $$select convert_to($1,'UTF8')$$;create function extensions.pgp_pub_encrypt(text,bytea,text) returns bytea language plpgsql volatile as $$begin perform nextval('public.encryption_calls');return decode(repeat('7f',120000),'hex');end$$;");
+ const sql=spawnSync('python3',['-c',"import sys;sys.path.insert(0,'scripts/maintenance');from run import encrypted_snapshot_sql;print(encrypted_snapshot_sql('extensions',\"'fixture'\",'PUBLIC FIXTURE'))"],{encoding:'utf8'});assert.equal(sql.status,0);
+ const parts=(await db.query(sql.stdout)).rows;assert.equal(parts.length,2);
+ assert(parts.every(row=>Object.entries(row).filter(([k])=>/^c\d+$/.test(k)).every(([,v])=>v.length<=2048)));
+ assert.equal((await db.query('select last_value::int n from public.encryption_calls')).rows[0].n,1);
+ const decoded=spawnSync('python3',['-c',"import sys,json,hashlib;sys.path.insert(0,'scripts/maintenance');from run import decode_snapshot;print(hashlib.sha256(decode_snapshot(json.load(sys.stdin))).hexdigest())"],{input:JSON.stringify(parts),encoding:'utf8'});assert.equal(decoded.status,0,decoded.stderr);
+ assert.equal(decoded.stdout.trim(),require('node:crypto').createHash('sha256').update(Buffer.alloc(120000,0x7f)).digest('hex'));
+ }finally{await db.close();}
+});
 test('maintenance ledger: repeated apply is skipped, changed checksum fails, DDL and ledger roll back together',async()=>{
  const db=new PGlite();try{
  await db.exec('create role anon;create role authenticated;');await db.exec(fs.readFileSync('scripts/maintenance/bootstrap.sql','utf8'));
