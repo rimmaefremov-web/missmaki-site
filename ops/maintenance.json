@@ -1,0 +1,15 @@
+{
+  "api": "https://api.tatnet.ru/v1",
+  "projectUrl": "https://2588c524eb7f233257b387ea5e616384.supa.tatnet.cloud",
+  "databaseName": "MissMaki-test",
+  "bucket": "missmaki-private-backups",
+  "baseline": 12,
+  "keepBackups": 7,
+  "migrations": [
+    {
+      "version": 13,
+      "path": "supabase/migrations/013_preorder_lead_time.sql"
+    }
+  ],
+  "databaseId": null
+}

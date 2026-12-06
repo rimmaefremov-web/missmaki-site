@@ -19,3 +19,6 @@ MISSMAKI_ANDROID_SIGNING_V1.txt
 
 *.apk
 __pycache__/
+_site/
+*.pgp
+ops/*private*

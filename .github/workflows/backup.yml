@@ -1,0 +1,26 @@
+name: Encrypted business backup
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: missmaki-production
+  cancel-in-progress: false
+jobs:
+  backup:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Encrypt inside TatNet, store privately, verify downloaded bytes
+        env:
+          TATNET_API_KEY: ${{ secrets.TATNET_API_KEY }}
+          MISSMAKI_STORAGE_KEY: ${{ secrets.MISSMAKI_STORAGE_KEY }}
+          MISSMAKI_RESTORE_KEY: ${{ secrets.MISSMAKI_RESTORE_KEY }}
+        run: python scripts/maintenance/run.py backup
