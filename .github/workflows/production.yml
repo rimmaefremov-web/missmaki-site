@@ -1,0 +1,72 @@
+name: Production maintenance and Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: missmaki-production
+  cancel-in-progress: false
+jobs:
+  checks:
+    uses: ./.github/workflows/kitchen-tests.yml
+  migrate:
+    needs: checks
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Read-only connection and target identity check
+        env:
+          TATNET_API_KEY: ${{ secrets.TATNET_API_KEY }}
+        run: python scripts/maintenance/run.py check
+      - name: Backup, apply pending migrations atomically, verify server
+        env:
+          TATNET_API_KEY: ${{ secrets.TATNET_API_KEY }}
+          MISSMAKI_STORAGE_KEY: ${{ secrets.MISSMAKI_STORAGE_KEY }}
+        run: python scripts/maintenance/run.py migrate
+  package:
+    needs: migrate
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: python scripts/maintenance/build_site.py
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+          retention-days: 7
+  deploy:
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publication.outputs.page_url }}
+    steps:
+      - id: publication
+        uses: actions/deploy-pages@v4
+      - uses: actions/checkout@v4
+      - name: Verify live HTTPS and published source
+        run: |
+          python - <<'PY'
+          import urllib.request,hashlib,time,pathlib
+          for file in ['index.html','kitchen/index.html','kiosk.html']:
+            expected=hashlib.sha256(pathlib.Path(file).read_bytes()).digest()
+            for attempt in range(6):
+              with urllib.request.urlopen('https://missmaki.ru/'+file,timeout=30) as r:
+                if r.status==200 and hashlib.sha256(r.read()).digest()==expected:break
+              time.sleep(10)
+            else:raise SystemExit('Published source verification failed')
+          print('Customer site, kitchen and kiosk respond over HTTPS')
+          PY
