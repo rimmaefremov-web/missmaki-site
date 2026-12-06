@@ -18,7 +18,14 @@ def http(url, method='GET', payload=None, headers=None, raw=False):
             data=r.read(90*1024*1024)
             return data if raw else json.loads(data) if data else None
     except HTTPError as e:
-        raise Failure('HTTP request rejected: '+str(e.code)) from None
+        detail=''
+        if '/storage/v1/' in url:
+            # Classify known provider failures without logging its body or credentials.
+            response=e.read(16384).decode('utf-8',errors='replace').lower()
+            if any(s in response for s in ['jwt','token','signature','api key','apikey']):detail=' (Storage credential rejected)'
+            elif any(s in response for s in ['file size','size limit','too large']):detail=' (Storage file-size policy)'
+            elif any(s in response for s in ['already exists','duplicate']):detail=' (Storage object already exists)'
+        raise Failure('HTTP request rejected: '+str(e.code)+detail) from None
     except Exception:
         raise Failure('Connection result unknown; operation was not automatically retried') from None
 
@@ -123,18 +130,22 @@ def backup(admin):
     result=admin.sql(sql)
     encrypted=decode_snapshot(result)
     headers=storage_headers();base=CFG['projectUrl']+'/storage/v1';bucket=CFG['bucket']
+    print('Backup phase: Storage bucket metadata',flush=True)
     buckets=http(base+'/bucket',headers=headers)
     existing=next((b for b in buckets if b.get('id')==bucket),None)
     if existing is None:
-        http(base+'/bucket',method='POST',payload={'id':bucket,'name':bucket,'public':False,'file_size_limit':64*1024*1024},headers=headers)
+        print('Backup phase: create private bucket with provider default limits',flush=True)
+        http(base+'/bucket',method='POST',payload={'id':bucket,'name':bucket,'public':False},headers=headers)
     elif existing.get('public') is not False: raise Failure('Backup bucket must be private')
     # Unique immutable names. Do not overwrite any prior verified backup.
     name='auto-'+datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')+'-'+secrets.token_hex(8)+'.pgp'
+    print('Backup phase: upload encrypted file',flush=True)
     http(base+'/object/'+bucket+'/'+name,method='POST',payload=encrypted,headers={**headers,'Content-Type':'application/octet-stream','x-upsert':'false'},raw=True)
+    print('Backup phase: authenticated read-back',flush=True)
     received=http(base+'/object/'+bucket+'/'+name,headers=headers,raw=True)
     digest=hashlib.sha256(encrypted).hexdigest()
     if hashlib.sha256(received).hexdigest()!=digest: raise Failure('Backup read-back failed; migration blocked')
-    print('Encrypted backup uploaded and read back; SHA256 '+digest)
+    print('Encrypted backup uploaded and read back; file '+name+'; bytes '+str(len(encrypted))+'; SHA256 '+digest,flush=True)
     # Retain seven most recent verified-format files; never touch other names or data.
     objects=http(base+'/object/list/'+bucket,method='POST',payload={'prefix':'','limit':1000,'sortBy':{'column':'name','order':'desc'}},headers=headers)
     valid=[o['name'] for o in objects if re.fullmatch(r'auto-\d{8}T\d{6}Z-[a-f0-9]{16}\.pgp',o.get('name',''))]
