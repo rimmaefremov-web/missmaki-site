@@ -36,7 +36,10 @@ def rows(result):
     if not result.get('ok') or result.get('error'): raise Failure('SQL rejected; no response data logged')
     out=[]
     for item in result.get('results',[]):
-        if item.get('truncated'): raise Failure('SQL response truncated')
+        if item.get('truncated'):
+            returned=item.get('rows',[])
+            longest=max((len(str(value).encode()) for row in returned for value in row if value is not None),default=0)
+            raise Failure('SQL response truncated; returned rows '+str(len(returned))+'; longest cell bytes '+str(longest))
         cols=item.get('columns',[])
         out.extend(dict(zip(cols,r)) for r in item.get('rows',[]))
     return out
@@ -83,12 +86,15 @@ def backup(admin):
     # Only the public encryption key is sent to Russia. Plain customer data never enter this runner.
     public=(ROOT/'ops/backup-public.asc').read_text()
     if 'PRIVATE KEY' in public or 'PUBLIC KEY' not in public: raise Failure('Invalid public backup key')
+    print('Backup phase: private Storage isolation',flush=True)
     admin.sql((ROOT/'scripts/maintenance/storage-isolation.sql').read_text(),True)
+    print('Backup phase: server encryption capability',flush=True)
     funcs=admin.sql("select n.nspname schema from pg_proc p join pg_namespace n on n.oid=p.pronamespace where p.proname='pgp_pub_encrypt' and pg_get_function_identity_arguments(p.oid)='text, bytea' and n.nspname in ('extensions','public')")
     if len(funcs)!=1: raise Failure('Server pgcrypto encryption unavailable; backup/updates blocked')
     schema=funcs[0]['schema']
     snapshot="jsonb_build_object('format','missmaki-business','version',1,'createdAt',now(),'project',%s,'pickupCounter',(select jsonb_build_object('lastValue',last_value,'issued',issued) from missmaki_guard.pickup_counter where singleton),'orders',(select coalesce(jsonb_agg(to_jsonb(o) order by o.number),'[]') from public.orders o),'reviews',(select coalesce(jsonb_agg(to_jsonb(r) order by r.created_at),'[]') from public.reviews r),'audit',(select coalesce(jsonb_agg(to_jsonb(a) order by a.id),'[]') from public.audit a))"%literal(CFG['projectUrl'])
     sql="select encode(%s.pgp_pub_encrypt((%s)::text,%s.dearmor(%s),'compress-algo=1'),'base64') ciphertext"%(schema,snapshot,schema,literal(public))
+    print('Backup phase: server-encrypted snapshot',flush=True)
     result=admin.sql(sql)
     if len(result)!=1: raise Failure('Missing complete encrypted snapshot')
     encrypted=base64.b64decode(result[0]['ciphertext'])
