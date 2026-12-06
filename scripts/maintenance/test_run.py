@@ -37,4 +37,12 @@ class Tests(unittest.TestCase):
   with patch.object(admin,'sql',side_effect=[[],[{'schema':'extensions'}],[{'ciphertext':base64.b64encode(cipher).decode()}]]),patch.object(m,'http',side_effect=api),patch.dict(os.environ,{'MISSMAKI_STORAGE_KEY':'sb_secret_fixture'}):
    with self.assertRaises(m.Failure):m.backup(admin)
    self.assertEqual(calls[1][2],cipher);self.assertFalse(any(c[1]=='DELETE' for c in calls))
+ def test_backup_main_without_restore_key(self):
+  import sys
+  with patch.dict(os.environ,{'TATNET_API_KEY':'fixture','MISSMAKI_STORAGE_KEY':'sb_secret_fixture'},clear=True),patch.dict(m.CFG,{'databaseId':'11111111-1111-4111-8111-111111111111'}),patch.object(m,'Admin'),patch.object(m,'backup') as mock,patch.object(sys,'argv',['run.py','backup']):
+   m.main();mock.assert_called_once()
+ def test_no_private_key_in_ci(self):
+  for file in (m.ROOT/'.github/workflows').glob('*.yml'):
+   self.assertNotIn('MISSMAKI_RESTORE_KEY',file.read_text())
+  self.assertNotIn('PRIVATE KEY', (m.ROOT/'ops/backup-public.asc').read_text())
 if __name__=='__main__':unittest.main()

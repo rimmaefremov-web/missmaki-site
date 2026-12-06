@@ -22,5 +22,4 @@ jobs:
         env:
           TATNET_API_KEY: ${{ secrets.TATNET_API_KEY }}
           MISSMAKI_STORAGE_KEY: ${{ secrets.MISSMAKI_STORAGE_KEY }}
-          MISSMAKI_RESTORE_KEY: ${{ secrets.MISSMAKI_RESTORE_KEY }}
         run: python scripts/maintenance/run.py backup

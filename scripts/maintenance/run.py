@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """TatNet owner API: never prints credentials, SQL responses or customer data."""
-import argparse, base64, hashlib, json, os, re, secrets, sys, tempfile, subprocess
+import argparse, base64, hashlib, json, os, re, secrets, sys
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -114,27 +114,11 @@ def backup(admin):
     if remove:http(base+'/object/'+bucket,method='DELETE',payload={'prefixes':remove},headers=headers)
     return name
 
-def check_restore_key(admin):
-    key=os.environ.get('MISSMAKI_RESTORE_KEY','')
-    if 'PRIVATE KEY' not in key: raise Failure('Missing protected MISSMAKI_RESTORE_KEY')
-    funcs=admin.sql("select n.nspname schema from pg_proc p join pg_namespace n on n.oid=p.pronamespace where p.proname='pgp_pub_encrypt' and pg_get_function_identity_arguments(p.oid)='text, bytea' and n.nspname in ('extensions','public')")
-    if len(funcs)!=1:raise Failure('Server pgcrypto unavailable')
-    schema=funcs[0]['schema'];public=(ROOT/'ops/backup-public.asc').read_text()
-    r=admin.sql("select encode(%s.pgp_pub_encrypt('MISSMAKI-KEY-CHECK',%s.dearmor(%s)),'base64') ciphertext"%(schema,schema,literal(public)))
-    # This decrypts a fixed NONPERSONAL marker only, never the customer snapshot.
-    with tempfile.TemporaryDirectory(prefix='mm-key-check-') as folder:
-        os.chmod(folder,0o700)
-        imported=subprocess.run(['gpg','--homedir',folder,'--batch','--import'],input=key.encode(),capture_output=True,timeout=30)
-        if imported.returncode:raise Failure('Restore key import failed')
-        probe=subprocess.run(['gpg','--homedir',folder,'--batch','--decrypt'],input=base64.b64decode(r[0]['ciphertext']),capture_output=True,timeout=30)
-        if probe.returncode or probe.stdout!=b'MISSMAKI-KEY-CHECK':raise Failure('Public/private backup keys do not match')
-
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('mode',choices=['check','backup','migrate']);args=parser.parse_args()
     admin=Admin()
     if args.mode=='check': print('Target database identity and baseline confirmed; ID '+admin.id+'; name '+CFG['databaseName']);return
     if not CFG.get('databaseId'):raise Failure('Database identity needs one-time pinning from the read-only check; no write performed')
-    check_restore_key(admin)
     backup(admin)
     if args.mode=='backup':return
     admin.sql((ROOT/'scripts/maintenance/bootstrap.sql').read_text(),True)
