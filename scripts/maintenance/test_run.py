@@ -3,6 +3,19 @@ from pathlib import Path
 from unittest.mock import patch
 spec=importlib.util.spec_from_file_location('maintenance',Path(__file__).with_name('run.py'));m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 class Tests(unittest.TestCase):
+ def snapshot_parts(self,cipher):
+  import hashlib
+  encoded=base64.b64encode(cipher).decode();parts=[]
+  for start in range(0,len(encoded),131072):
+   row={'pos':str(start+1),'bytes':str(len(cipher)),'checksum':hashlib.sha256(cipher).hexdigest()}
+   row.update({'c'+str(i):encoded[start+i*2048:start+(i+1)*2048] for i in range(64)});parts.append(row)
+  return parts
+ def test_chunked_snapshot_detects_truncation_and_damage(self):
+  cipher=bytes(range(256))*600;parts=self.snapshot_parts(cipher)
+  self.assertEqual(m.decode_snapshot(parts),cipher)
+  with self.assertRaises(m.Failure):m.decode_snapshot(parts[:-1])
+  parts[0]['c0']='B'+parts[0]['c0'][1:]
+  with self.assertRaises(m.Failure):m.decode_snapshot(parts)
  def test_transaction(self):
   self.assertEqual(m.migration_body('-- note\nbegin;\nselect 1;\ncommit;').strip(),'-- note\n\nselect 1;')
   for sql in ['select 1','begin;\ncommit;\nselect 1;','begin;\ntruncate orders;\ncommit;']:
@@ -34,7 +47,7 @@ class Tests(unittest.TestCase):
    if method=='POST':return b'{}'
    if method=='GET':return b'CORRUPTED'
    raise AssertionError('unexpected request')
-  with patch.object(admin,'sql',side_effect=[[],[{'schema':'extensions'}],[{'ciphertext':base64.b64encode(cipher).decode()}]]),patch.object(m,'http',side_effect=api),patch.dict(os.environ,{'MISSMAKI_STORAGE_KEY':'sb_secret_fixture'}):
+  with patch.object(admin,'sql',side_effect=[[],[{'schema':'extensions'}],self.snapshot_parts(cipher)]),patch.object(m,'http',side_effect=api),patch.dict(os.environ,{'MISSMAKI_STORAGE_KEY':'sb_secret_fixture'}):
    with self.assertRaises(m.Failure):m.backup(admin)
    self.assertEqual(calls[1][2],cipher);self.assertFalse(any(c[1]=='DELETE' for c in calls))
  def test_backup_main_without_restore_key(self):
