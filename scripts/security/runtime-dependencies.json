@@ -1,0 +1,41 @@
+[
+  {
+    "name": "@supabase/supabase-js",
+    "version": "2.110.0",
+    "files": {
+      "shared/vendor/supabase.js": "2db2912f16939a3b21b472980a7ada746b33a6a40708bc555cb0be255c6eb5b1"
+    }
+  },
+  {
+    "name": "@noble/hashes",
+    "version": "1.7.1",
+    "files": {
+      "shared/vendor/noble/utils.js": "de2c05ff4d11a38b2de58464aadb29b0e75fd9f8878c0651ebfd9e0e60eb019b",
+      "shared/vendor/noble/sha256.js": "8325bed671a16399f427c6dbd7f5e72ac567c523ceec0ead1551c7e7ff94ecc8",
+      "shared/vendor/noble/_md.js": "6eda88b5ed45624ec7c5bcc67c15a1d61bc771e12f5adb1d880b003acfb932f7",
+      "shared/vendor/noble/crypto.js": "9211d026c5d21e60e0126dd6f01150d87da5ba7261b8f468215c1264372ff5a5",
+      "shared/vendor/noble/_assert.js": "1582e57bcc70aa128e1c0b7de2b4101404d9c739dd8efec166345e23ba355e0c"
+    }
+  },
+  {
+    "name": "heic2any",
+    "version": "0.0.4",
+    "files": {
+      "shared/vendor/heic2any.js": "0963cfa50e9e1e7e6af929a40a81e3e898a673f1270eafa6917dd137e4968164"
+    }
+  },
+  {
+    "name": "utif",
+    "version": "3.1.0",
+    "files": {
+      "shared/vendor/UTIF.js": "e3e76115f49571e39624c3316a76b3c4c5b2c5ca518dfec4b66a9f7af8c6d059"
+    }
+  },
+  {
+    "name": "pako",
+    "version": "3.0.3",
+    "files": {
+      "shared/vendor/pako.js": "bf0f04c7bf3ccd6a0a2af625be42c81135b873a7108c694a412b6345ab93c562"
+    }
+  }
+]
