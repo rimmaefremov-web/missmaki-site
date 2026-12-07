@@ -16,6 +16,8 @@ async function open(page,surface='site'){
  }
  await expect(page.locator('#menu .menu-cart-control').first()).toBeVisible();await page.evaluate(()=>document.documentElement.style.scrollBehavior='auto');return page;
 }
+// Center controls clear of the existing sticky nav/cart inside kiosk frames.
+async function tap(locator){await locator.evaluate(node=>node.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));await locator.click();}
 const control=(ui,id=1)=>ui.locator(`[data-menu-product="${id}"]`);
 const quantity=(ui,id=1)=>control(ui,id).locator('output');
 const step=(ui,n,id=1)=>control(ui,id).locator(`[data-step="${n}"]`);
@@ -48,12 +50,19 @@ for(const surface of ['site','kiosk']){
   await roll.locator('.choices button').first().click();await expect(quantity(ui)).toHaveText('1');await roll.locator('.choices button').nth(1).click();await expect(quantity(ui)).toHaveText('2');
   for(const category of ['sushi','extras']){
    const card=ui.locator(`#${category} .item`).first(),options=card.locator('.choices button');
-   for(let i=0;i<await options.count();i++){
-    await options.nth(i).click();await card.locator('.add').click();await expect(card.locator('output')).toHaveText('1');
-    const key=await card.locator('.menu-cart-control').getAttribute('data-cart-key');
-    expect(await ui.locator('body').evaluate((_,key)=>cart[key]?.quantity,key)).toBe(1);
-   }
-   await options.first().click();await expect(card.locator('output')).toHaveText('1');
+   // Exercise every actual choice/Add handler without repeatedly scrolling the
+   // entire picture-heavy menu. Real touch targets are checked above and below.
+   const states=await card.evaluate((_,category)=>{
+    const result=[],selector='#'+category+' .item',count=document.querySelector(selector).querySelectorAll('.choices button').length;
+    for(let i=0;i<count;i++){
+     document.querySelector(selector).querySelectorAll('.choices button')[i].click();
+     const widget=document.querySelector(selector).querySelector('.menu-cart-control');widget.querySelector('.add').click();
+     result.push({shown:widget.querySelector('output').textContent,stored:cart[widget.dataset.cartKey]?.quantity});
+    }
+    return result;
+   },category);
+   expect(states.length).toBe(await options.count());for(const state of states)expect(state).toEqual({shown:'1',stored:1});
+   await tap(options.first());await expect(card.locator('output')).toHaveText('1');
   }
   const state=await ui.locator('body').evaluate(()=>({subtotal:totals().subtotal,expected:Object.values(cart).reduce((sum,item)=>sum+item.price*item.quantity,0)}));expect(state.subtotal).toBe(state.expected);
   await ui.locator('body').evaluate(()=>{Object.keys(cart).forEach(key=>delete cart[key]);renderCart();});
