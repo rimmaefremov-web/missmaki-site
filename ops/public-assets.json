@@ -54,6 +54,7 @@
   "shared/vendor/UTIF.js.LICENSE",
   "shared/vendor/heic2any.js",
   "shared/vendor/heic2any.js.LICENSE",
+  "shared/vendor/noble/LICENSE",
   "shared/vendor/noble/_assert.js",
   "shared/vendor/noble/_md.js",
   "shared/vendor/noble/crypto.js",
