@@ -151,7 +151,7 @@ def backup(admin):
     valid=[o['name'] for o in objects if re.fullmatch(r'auto-\d{8}T\d{6}Z-[a-f0-9]{16}\.pgp',o.get('name',''))]
     if len(objects)>=1000: raise Failure('Backup listing needs review; no retention deletion performed')
     remove=[name for name in sorted(valid,reverse=True)[CFG['keepBackups']:] if name!=os.environ.get('MISSMAKI_PIN_BACKUP')]
-    if remove:http(base+'/object/'+bucket,method='DELETE',payload={'prefixes':remove},headers=headers)
+    if remove:print('Older backups preserved; retention deletion requires separate owner approval')
     return name
 
 def main():

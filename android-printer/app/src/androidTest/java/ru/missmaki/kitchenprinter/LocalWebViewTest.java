@@ -69,6 +69,16 @@ public class LocalWebViewTest {
   assertEquals("\"undefined\"",js("typeof MM"));
   instrumentation.runOnMainSync(()->assertEquals(View.GONE,rule.getActivity().findViewById(R.id.printer_load_error).getVisibility()));
  }
+ @Test public void strictScriptPolicyPreservesNativeAcknowledgementsWithoutPrinting() throws Exception {
+  js("(()=>{const p=document.createElement('meta');p.httpEquiv='Content-Security-Policy';p.content=\"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; frame-src 'none'\";document.head.prepend(p);return true})()");
+  assertEquals("true",js("typeof MissMakiPrinter.deviceId==='function' && MissMakiPrinter.deviceId().length>0"));
+  js("window.__nativeAck=false;window.MMPrinting={nativeResult:function(){window.__nativeAck=true;}}");
+  java.lang.reflect.Method callback=MainActivity.class.getDeclaredMethod("result",String.class,String.class,boolean.class,boolean.class);
+  callback.setAccessible(true);
+  callback.invoke(rule.getActivity(),"00000000-0000-4000-8000-000000000001","00000000-0000-4000-8000-000000000002",false,false);
+  waitJs("window.__nativeAck===true");
+  // This exercises the real Java -> WebView callback; no TCP print is attempted.
+ }
  @Test public void galleryResultReadsOnlySelectedImageAndBuildsPreview() throws Exception {
   ContentValues values=new ContentValues();values.put(MediaStore.Images.Media.DISPLAY_NAME,"missmaki-local-test.png");values.put(MediaStore.Images.Media.MIME_TYPE,"image/png");values.put(MediaStore.Images.Media.IS_PENDING,1);
   fixture=rule.getActivity().getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values);assertNotNull(fixture);

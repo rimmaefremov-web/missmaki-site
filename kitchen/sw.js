@@ -1,5 +1,5 @@
 // Cache ONLY the shell. Never cache API, staff sessions, customer data or config.
-const CACHE='missmaki-kitchen-v7';
+const CACHE='missmaki-kitchen-v8';
 const SHELL=['/kitchen/','/kitchen/kitchen.css','/kitchen/kitchen.js','/kitchen/alarm.js','/kitchen/icon-192.png','/kitchen/manifest.webmanifest','/shared/thermal.js?v=launch12','/kitchen/printing.js?v=launch12','/kitchen/kitchen.js?v=launch12'];
 self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)));});
 self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('missmaki-kitchen-')&&k!==CACHE).map(k=>caches.delete(k)))));});

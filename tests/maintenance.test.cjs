@@ -34,6 +34,16 @@ test('missing-only recovery SQL runs atomically and never requires disabling FK 
  await db.exec('create schema missmaki_guard;create table missmaki_guard.pickup_counter(singleton boolean primary key,last_value int,issued bigint);insert into missmaki_guard.pickup_counter values(true,0,0);create schema extensions;create function extensions.dearmor(text) returns bytea language sql as $$select convert_to($1,\'UTF8\')$$;create function extensions.pgp_pub_decrypt(bytea,bytea) returns text language sql as $$select convert_from($1,\'UTF8\')$$;');
  const r=spawnSync('python3',['-c',"import sys,json;sys.path.insert(0,'scripts/maintenance');from restore import recovery_sql;from run import CFG;print(recovery_sql(dict(format='missmaki-business',project=CFG['projectUrl'],version=1,orders=[],reviews=[],audit=[],pickupCounter=dict(issued=0,lastValue=0))))"],{encoding:'utf8'});assert.equal(r.status,0);assert(!r.stdout.includes('session_replication_role'));
  await db.exec(r.stdout);assert.equal((await db.query('select count(*)::int n from public.orders')).rows[0].n,0);
+ const {randomUUID}=require('node:crypto'),buyer=randomUUID(),id=randomUUID();
+ await db.query('insert into auth.users values($1)',[buyer]);
+ const data={format:'missmaki-business',project:JSON.parse(fs.readFileSync('ops/maintenance.json')).projectUrl,version:1,pickupCounter:{issued:1,lastValue:1},orders:[{id,number:42,customer_id:buyer,request_id:randomUUID(),payload:{},name:"Синтетический ' тест",phone:'0000000000',address:'',area:'',fulfillment:'pickup',timing:'asap',items:[{sku:'fixture',name:'Тестовая позиция',price:100,quantity:1}],subtotal:100,delivery:0,total:100,comment:'Тест без настоящих персональных данных',payment:'При получении',status:'accepted',minutes:15,version:1,created_at:'2030-01-01T10:00:00Z',updated_at:'2030-01-01T10:00:00Z'}],reviews:[],audit:[]};
+ const restored=spawnSync('python3',['-c',"import sys,json;sys.path.insert(0,'scripts/maintenance');from restore import recovery_sql;print(recovery_sql(json.load(sys.stdin)))"],{input:JSON.stringify(data),encoding:'utf8'});assert.equal(restored.status,0);
+ await db.exec(restored.stdout);assert.equal((await db.query('select number::int n,name from public.orders where id=$1',[id])).rows[0].name,data.orders[0].name);
+ await db.query("update public.orders set status='completed',version=2 where id=$1",[id]);
+ await db.exec(restored.stdout);
+ assert.deepEqual((await db.query('select status,version from public.orders where id=$1',[id])).rows,[{status:'completed',version:2}]);
+ assert.equal((await db.query('select count(*)::int n from public.orders')).rows[0].n,1);
+ assert.equal((await db.query('select last_value::int n from public.orders_number_seq')).rows[0].n,42);
  }finally{await db.close();}
 });
 test('backup storage policy remains private even if old policies permit all authenticated reads',async()=>{

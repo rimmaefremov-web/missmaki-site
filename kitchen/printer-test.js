@@ -1,4 +1,5 @@
 document.addEventListener('DOMContentLoaded',async()=>{
+ if(window.top!==window.self){document.documentElement.hidden=true;return;}
  const status=document.getElementById('printer-test-status'),b=document.getElementById('test-print');
  try{
   if(!await MM.rpc('is_staff'))throw Error('Сначала войдите в кухню под сотрудником');

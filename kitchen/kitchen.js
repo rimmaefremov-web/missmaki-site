@@ -1,10 +1,11 @@
 /* global MM */
 (()=>{
+ if(window.top!==window.self){document.documentElement.hidden=true;return;}
  const $=id=>document.getElementById(id),times=[15,30,45,60,90,120,150,180];
  const labels={new:'Новый',accepted:'Принят',rejected:'Отклонён',completed:'Выполнен',pending:'Ожидает модерации',approved:'Опубликован',test:'Тестовая запись',regular:'Обычная запись'};
  let tab='new',limit=100,orders=[],reviews=[],stop,sessionId,refreshing=false,pendingRefresh=false,queueVersion=0,authorized=false,mutation=false,renderedKey='',sessionEpoch=0,finalFeatures=false;
  const expandedHistory=new Set();
- const error=e=>{$('error').textContent=e?.message||String(e);};
+ const error=e=>{$('error').textContent=MMCompat.message(e,'Не удалось выполнить действие. Проверьте соединение и права доступа');};
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
  const health=ok=>{const n=$('connection');n.textContent=ok?'Соединение есть · '+new Date().toLocaleTimeString('ru-RU'):'Нет соединения. Новые заказы невозможно получить. Проверяем повторно…';n.className=ok?'online':'warning';};
  const alarm=new window.MMKitchenAlarm({button:$('sound'),signal:$('alarm-signal'),volume:$('alarm-volume'),output:$('alarm-volume-value'),status:$('alarm-status')});
