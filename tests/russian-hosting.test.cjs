@@ -14,8 +14,8 @@ test('preview export is isolated, contains no old transport or repository secret
   execFileSync(process.execPath,['scripts/build-russian-preview.mjs','https://orders.example.com',fixtureKey,'--output',out]);
   const sandbox={window:{}};vm.runInNewContext(fs.readFileSync(path.join(out,'shared/config.js'),'utf8'),sandbox);const c=sandbox.window.MISSMAKI_CONFIG;assert.equal(c.enabled,true);assert.equal(c.deploymentMode,'test');assert.equal(c.deploymentProfile,'ru');assert.equal(c.guestMode,'supabase-anonymous');assert.equal(c.captchaSiteKey,'');
   const html=fs.readFileSync(path.join(out,'index.html'),'utf8');assert(!/script\.google|telegramConfirmed|cdn\.jsdelivr/.test(html));assert(html.includes('shared/vendor/supabase.js'));assert(!/cdn\.jsdelivr/.test(fs.readFileSync(path.join(out,'kitchen/index.html'),'utf8')));
-  for(const f of ['.git','.env','CNAME','scripts','tests','node_modules','supabase'])assert(!fs.existsSync(path.join(out,f)),f);
-  assert(fs.existsSync(path.join(out,'kitchen/index.html')));assert(fs.existsSync(path.join(out,'assets/missmaki-logo-small.webp')));
+  for(const f of ['.git','.env','CNAME','scripts','tests','node_modules','supabase','shared/vendor/README.md','kitchen/verified-tests.mjs'])assert(!fs.existsSync(path.join(out,f)),f);
+  assert(fs.existsSync(path.join(out,'favicon.ico')));assert(fs.existsSync(path.join(out,'ads.txt')));assert(fs.existsSync(path.join(out,'kitchen/index.html')));assert(fs.existsSync(path.join(out,'assets/missmaki-logo-small.webp')));
   for(const file of ['kiosk.html','kiosk/kiosk.js','kiosk/checkout.js','kiosk/kiosk.css','kiosk/splash.jpg'])assert.deepEqual(fs.readFileSync(path.join(out,file)),fs.readFileSync(file),file);
   assert.throws(()=>execFileSync(process.execPath,['scripts/build-russian-preview.mjs','https://orders.example.com',fixtureKey,'--output',out],{stdio:'pipe'}));
   for(const [i,f] of files.entries())assert.deepEqual(fs.readFileSync(f),before[i]);
