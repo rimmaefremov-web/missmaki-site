@@ -13,8 +13,8 @@ if(!relative(root,out).startsWith('..')||out===root||existsSync(out))throw Error
 mkdirSync(dirname(out),{recursive:true});
 const temp=mkdtempSync(join(dirname(out),'.mm-preview-'));
 try{
- for(const name of ['index.html','contacts.html','cookies.html','privacy.html','terms.html','delivery.html','data-processing.html','review-consent.html'])copyFileSync(join(root,name),join(temp,name));
- for(const name of ['assets','kitchen','shared'])cpSync(join(root,name),join(temp,name),{recursive:true});
+ for(const name of ['index.html','kiosk.html','contacts.html','cookies.html','privacy.html','terms.html','delivery.html','data-processing.html','review-consent.html'])copyFileSync(join(root,name),join(temp,name));
+ for(const name of ['assets','kitchen','kiosk','shared'])cpSync(join(root,name),join(temp,name),{recursive:true});
  mkdirSync(join(temp,'test'));copyFileSync(join(root,'test/index.html'),join(temp,'test/index.html'));
  mkdirSync(join(temp,'scripts'));for(const name of ['enable-kitchen.mjs','kitchen-config.mjs'])copyFileSync(join(root,'scripts',name),join(temp,'scripts',name));
  execFileSync(process.execPath,['scripts/enable-kitchen.mjs',setup?'':url,setup?'':key,setup?'--preview-setup':'--preview'],{cwd:temp,stdio:'pipe'});
