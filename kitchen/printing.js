@@ -1,5 +1,6 @@
 /* Printing is isolated from acceptance/alarm. A sent TCP buffer is NOT a printed receipt. */
 (()=>{
+ if(window.top!==window.self){document.documentElement.hidden=true;return;}
  'use strict';
  const T=window.MMThermal,labels={queued:'Ожидает печати',claimed:'Передаётся — не повторять',sent:'Передано принтеру · печать не подтверждена',unknown:'Результат неизвестен — проверьте принтер',cancelled:'Печать отменена'};
  let features={},enabled=false,active=false,busy=false,overview={gifts:[],jobs:[]},version=0,refreshing=false,nextCapabilityCheck=0,capability=null,epoch=0;
