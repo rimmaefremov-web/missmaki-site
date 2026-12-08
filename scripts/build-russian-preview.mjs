@@ -1,5 +1,5 @@
 // Exports a TEST-only static copy. Does not contact a provider, change DNS or deploy.
-import {readFileSync,writeFileSync,copyFileSync,cpSync,mkdtempSync,mkdirSync,renameSync,rmSync,existsSync} from 'node:fs';
+import {readFileSync,writeFileSync,copyFileSync,mkdtempSync,mkdirSync,renameSync,rmSync,existsSync,lstatSync,realpathSync} from 'node:fs';
 import {dirname,resolve,join,relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
@@ -13,8 +13,16 @@ if(!relative(root,out).startsWith('..')||out===root||existsSync(out))throw Error
 mkdirSync(dirname(out),{recursive:true});
 const temp=mkdtempSync(join(dirname(out),'.mm-preview-'));
 try{
- for(const name of ['index.html','contacts.html','cookies.html','privacy.html','terms.html','delivery.html','data-processing.html','review-consent.html'])copyFileSync(join(root,name),join(temp,name));
- for(const name of ['assets','kitchen','shared'])cpSync(join(root,name),join(temp,name),{recursive:true});
+ // Keep previews on the same reviewed public boundary as production.
+ const runtime=JSON.parse(readFileSync(join(root,'ops/public-assets.json'),'utf8'));
+ if(!Array.isArray(runtime)||new Set(runtime).size!==runtime.length)throw Error('Некорректный список публичных файлов');
+ for(const name of runtime){
+  if(name==='CNAME')continue;
+  if(typeof name!=='string'||name.startsWith('/')||name.includes('\\')||name.split('/').includes('..')||(name.startsWith('.')&&name!=='.nojekyll')||['docs','supabase','scripts','ops','.github'].includes(name.split('/')[0])||/\.(?:sql|md|map|env|pgp|pem|jks|keystore)$/i.test(name))throw Error('Непубличный файл в тестовой сборке');
+  const source=join(root,name);
+  if(!lstatSync(source).isFile()||lstatSync(source).isSymbolicLink()||relative(root,realpathSync(source)).startsWith('..'))throw Error('Небезопасный путь тестовой сборки');
+  const destination=join(temp,name);mkdirSync(dirname(destination),{recursive:true});copyFileSync(source,destination);
+ }
  mkdirSync(join(temp,'test'));copyFileSync(join(root,'test/index.html'),join(temp,'test/index.html'));
  mkdirSync(join(temp,'scripts'));for(const name of ['enable-kitchen.mjs','kitchen-config.mjs'])copyFileSync(join(root,'scripts',name),join(temp,'scripts',name));
  execFileSync(process.execPath,['scripts/enable-kitchen.mjs',setup?'':url,setup?'':key,setup?'--preview-setup':'--preview'],{cwd:temp,stdio:'pipe'});
