@@ -1,12 +1,12 @@
 const {test,expect}=require('@playwright/test');
 
-async function open(page,surface='site',url='/'){
+async function open(page,surface='site',url='/',disabled=false){
  await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
- await page.route('**/shared/config.js',r=>r.fulfill({contentType:'application/javascript',body:"window.MISSMAKI_CONFIG={enabled:true,supabaseUrl:'https://fixture.example',publishableKey:'FIXTURE_ONLY'}"}));
+ await page.route('**/shared/config.js',r=>r.fulfill({contentType:'application/javascript',body:disabled?"window.MISSMAKI_CONFIG={enabled:false,deploymentMode:'test'}":"window.MISSMAKI_CONFIG={enabled:true,supabaseUrl:'https://fixture.example',publishableKey:'FIXTURE_ONLY'}"}));
  await page.route('**/shared/vendor/supabase.js',r=>r.fulfill({contentType:'application/javascript',body:`window.__extras={calls:[],fail:false,last:null};window.supabase={createClient:()=>({auth:{getSession:async()=>({data:{session:{user:{id:'fixture'}}}})},rpc:async(name,args)=>{if(name==='gift_capabilities')return {data:{enabled:false}};if(name==='availability')return {data:{ok:true,available:true}};if(name==='create_order'){__extras.calls.push(args);if(__extras.fail)return {error:{message:'Не удалось связаться с сервером'}};__extras.last={...args.p,id:args.p_request,number:701,status:'new',requested_date:args.p.requestedDate,requested_time:args.p.requestedTime};return {data:{ok:true,id:args.p_request,requestId:args.p_request,number:701}};}return {data:[]};},from(){const q={select(){return q},eq(){return q},maybeSingle:async()=>({data:__extras.last})};return q},channel(){const c={on(){return c},subscribe(fn){setTimeout(()=>fn?.('SUBSCRIBED'),0);return c}};return c},removeChannel(){}})};`}));
  await page.goto(surface==='site'?url:'/kiosk.html');let frame=page.mainFrame();
  if(surface==='kiosk'){await page.locator('#open-menu').click();await expect(page.frameLocator('#menu iframe').locator('#send')).toBeVisible();frame=page.frames().find(f=>f.url()==='about:srcdoc');}
- await frame.waitForFunction(()=>window.MMExtras && window.MMPhone && typeof submit==='function');
+ await frame.waitForFunction(disabled=>window.MMExtras && window.MMPhone && (disabled||typeof submit==='function'),disabled);
  await frame.evaluate(()=>{isOpen=()=>true;document.documentElement.style.scrollBehavior='auto';});return frame;
 }
 async function fill(frame,kind='pickup',timing='asap'){
@@ -72,8 +72,14 @@ for(const surface of ['site','kiosk']){
   const f=await open(page,surface);await fill(f);const card=f.locator('#birthday-offer');
   for(const viewport of [{width:375,height:667},{width:390,height:844},{width:720,height:1280}]){
    await page.setViewportSize(viewport);await card.scrollIntoViewIfNeeded();
-   const box=await card.evaluate(n=>{const p=n.querySelector('img'),t=n.querySelector('.birthday-copy'),a=p.getBoundingClientRect(),b=t.getBoundingClientRect(),r=n.getBoundingClientRect();return {h:r.height,vh:innerHeight,imageLeft:a.right<=b.left,full:n.scrollHeight<=n.clientHeight,overflow:document.documentElement.scrollWidth>innerWidth};});
-   expect(box.h).toBeLessThanOrEqual(box.vh/3+1);expect(box.imageLeft).toBe(true);expect(box.full).toBe(true);expect(box.overflow).toBe(false);
+   const box=await card.evaluate(async n=>{
+    const picture=n.querySelector('.birthday-picture'),image=n.querySelector('image'),copy=n.querySelector('.birthday-copy'),source=image.getAttribute('href');
+    const old=new Image();old.src=source;old.style.cssText='display:block;width:100%;height:100%;min-height:0;max-height:235px;object-fit:contain;border-radius:10px';await old.decode();
+    picture.replaceWith(old);const previous=n.getBoundingClientRect(),before=copy.getBoundingClientRect(),oldBox=old.getBoundingClientRect(),oldWidth=Math.min(oldBox.width,oldBox.height*old.naturalWidth/old.naturalHeight);old.replaceWith(picture);
+    const a=image.getBoundingClientRect(),b=copy.getBoundingClientRect(),r=n.getBoundingClientRect(),slot=picture.getBoundingClientRect(),matrix=image.getCTM();
+    return {h:r.height,vh:innerHeight,imageLeft:a.right<=b.left,full:n.scrollHeight<=n.clientHeight,overflow:document.documentElement.scrollWidth>innerWidth,previousHeight:previous.height,copyX:b.x-before.x,copyY:b.y-before.y,scale:a.height/oldWidth,ratio:a.width/a.height,clockwise:Math.abs(matrix.a)<.001&&matrix.b>0&&matrix.c<0&&Math.abs(matrix.d)<.001,uncropped:a.left>=slot.left-.1&&a.right<=slot.right+.1&&a.top>=slot.top-.1&&a.bottom<=slot.bottom+.1};
+   });
+   expect(box.h).toBeLessThanOrEqual(box.vh/3+1);expect(box.imageLeft).toBe(true);expect(box.full).toBe(true);expect(box.overflow).toBe(false);expect(box.h).toBeCloseTo(box.previousHeight,1);expect(box.copyX).toBeCloseTo(0,1);expect(box.copyY).toBeCloseTo(0,1);expect(box.clockwise).toBe(true);expect(box.uncropped).toBe(true);expect(box.ratio).toBeCloseTo(758/1536,3);if(viewport.width<=390){expect(box.scale).toBeGreaterThanOrEqual(1.5);expect(box.scale).toBeLessThanOrEqual(2.1);}
   }
   await expect(card).toContainText('1 000 ₽');await expect(card).toContainText('оригинал документа');await expect(card).toContainText('день рождения должен быть сегодня');await expect(card).toContainText('500 ₽');await expect(card).toContainText('200 г');
   page.once('dialog',d=>d.accept());await card.locator('input').click();await expect(card.locator('input')).not.toBeChecked();
@@ -115,4 +121,11 @@ test('checkout extras: adding sauce recalculates the free-delivery threshold imm
 test('checkout extras: unavailable review script fails closed with a Russian explanation',async({page})=>{
  await open(page);await page.route('**/shared/checkout-extras.js*',r=>r.abort());await page.reload();const f=page.mainFrame();await f.waitForFunction(()=>window.MMPhone && typeof submit==='function');await f.evaluate(()=>{isOpen=()=>true;});await fill(f);
  await f.locator('#send').press('Enter');await expect(f.locator('#status')).toContainText('Не удалось загрузить проверку дополнений');expect(await f.evaluate(()=>__extras.calls.length)).toBe(0);
+});
+
+for(const surface of ['site','kiosk'])test(`checkout extras: test preview ${surface} explains disabled sending without requests or pending orders`,async({page})=>{
+ const f=await open(page,surface,'/',true);await fill(f);await f.locator('#send').press('Enter');await expect(dialog(f)).toBeVisible();await confirm(f).click();
+ await expect(f.locator('#status')).toHaveText('Это тестовая версия. Отправка заказов на кухню отключена. Заказ не отправлен, корзина сохранена.');
+ expect(await f.evaluate(()=>__extras.calls.length)).toBe(0);expect(await f.evaluate(()=>Object.keys(cart).length)).toBe(1);expect(await f.evaluate(()=>[localStorage.getItem('mm-pending-submission'),sessionStorage.getItem('missmaki-pending-order')])).toEqual([null,null]);
+ await expect(f.locator('#send')).toBeEnabled();await expect(f.locator('#payment-info')).toBeHidden();
 });

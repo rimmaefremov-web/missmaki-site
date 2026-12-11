@@ -25,7 +25,8 @@
 #mm-extras-confirm{background:#181818;color:#fff}
 #mm-extras-dialog button:focus-visible{outline:3px solid #ae8157;outline-offset:2px}
 #birthday-offer.birthday-compact{display:grid;grid-template-columns:clamp(64px,18vw,112px) minmax(0,1fr);gap:10px;margin:14px 0;padding:10px;border:1px solid #eee;border-radius:16px;background:#fff}
-#birthday-offer .birthday-photo{display:block;width:100%;height:100%;min-height:0;max-height:235px;object-fit:contain;border-radius:10px}
+#birthday-offer .birthday-picture{position:relative;min-width:0;min-height:0;align-self:stretch}
+#birthday-offer .birthday-photo{position:absolute;inset:0;display:block;width:100%;height:100%}
 #birthday-offer .birthday-copy{min-width:0}
 #birthday-offer h3{margin:0 0 5px;font-size:16px;line-height:1.2}
 #birthday-offer h3 small{display:inline-block;font-size:12px;font-weight:400;white-space:nowrap}
