@@ -134,7 +134,8 @@ function openMenu() {
 
 openButton.addEventListener('click', openMenu);
 splash.addEventListener('pointerdown', event => {
-  if (!event.isPrimary || event.button !== 0 || event.clientY < splash.clientHeight * 0.65) return;
+  const hintTop = document.getElementById('splash-lettering')?.getBoundingClientRect().top ?? splash.clientHeight * 0.65;
+  if (!event.isPrimary || event.button !== 0 || event.clientY < hintTop) return;
   gesture = { id: event.pointerId, x: event.clientX, y: event.clientY };
 });
 splash.addEventListener('pointerup', event => {
