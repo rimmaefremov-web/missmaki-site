@@ -23,6 +23,38 @@ const dialog=frame=>frame.locator('#mm-extras-dialog');
 const confirm=frame=>frame.locator('#mm-extras-confirm');
 
 for(const surface of ['site','kiosk']){
+ for(const ginger of [false,true])test(`checkout extras: ${surface} return remembers selection, edits and failed retries; ginger=${ginger}`,async({page})=>{
+  const f=await open(page,surface);await fill(f);await f.locator('#send').press('Enter');await expect(dialog(f)).toBeVisible();
+  if(ginger)await dialog(f).getByRole('button',{name:'Увеличить количество: Имбирь',exact:true}).click();
+  await f.locator('#mm-extras-back').click();await expect(dialog(f)).not.toBeVisible();expect(await f.evaluate(()=>__extras.calls.length)).toBe(0);
+  // Both ordinary quantity edits and changes to extras remain the same order.
+  await f.evaluate(ginger=>{add(1);if(ginger){const item=extraOptions().find(x=>x.label==='Имбирь');change(item.key,-1);}const wasabi=extraOptions().find(x=>x.label==='Васаби');add(wasabi.p.id);__extras.fail=true;},ginger);
+  await f.locator('#send').press('Enter');await expect(f.locator('#status')).toContainText('Не удалось');await expect(dialog(f)).not.toBeVisible();
+  const first=await f.evaluate(()=>__extras.calls[0]);expect(first.p.extrasConfirmation).toMatchObject({shown:true,confirmed:true});expect(first.p.extrasConfirmation.missing.map(x=>x.name).sort()).toEqual(['Соевый соус','Имбирь','Палочки'].sort());expect(first.p.comment).toContain('Не добавлены: Имбирь, Соевый соус, Палочки.');
+  await f.locator('#send').press('Enter');await expect.poll(()=>f.evaluate(()=>__extras.calls.length)).toBe(2);expect(await f.evaluate(()=>__extras.calls[1])).toEqual(first);await expect(dialog(f)).not.toBeVisible();
+  await f.evaluate(()=>{__extras.fail=false;});await f.locator('#send').press('Enter');await expect(f.locator('#status')).toContainText('ОЖИДАЙТЕ ПОДТВЕРЖДЕНИЯ');expect(await f.evaluate(()=>__extras.calls[2])).toEqual(first);
+  await fill(f);await f.locator('#send').press('Enter');await expect(dialog(f)).toBeVisible();expect(await f.evaluate(()=>__extras.calls.length)).toBe(3);
+ });
+
+ test(`checkout extras: ${surface} empty cart resets the remembered return`,async({page})=>{
+  const f=await open(page,surface);await fill(f);await f.locator('#send').press('Enter');await expect(dialog(f)).toBeVisible();await f.locator('#mm-extras-back').click();
+  await f.evaluate(()=>{for(const key of Object.keys(cart))change(key,-cart[key].quantity);add(1);});await f.locator('#send').press('Enter');await expect(dialog(f)).toBeVisible();expect(await f.evaluate(()=>__extras.calls.length)).toBe(0);
+ });
+
+ test(`checkout extras: ${surface} incidental closure after adding ginger requires a review again`,async({page})=>{
+  const f=await open(page,surface);await fill(f);await f.locator('#send').press('Enter');await expect(dialog(f)).toBeVisible();await dialog(f).getByRole('button',{name:'Увеличить количество: Имбирь',exact:true}).click();
+  for(const how of ['escape','external','backdrop']){
+   if(how==='escape')await page.keyboard.press('Escape');else if(how==='external')await dialog(f).evaluate(n=>n.close());else await page.mouse.click(1,1);
+   await expect(dialog(f)).not.toBeVisible();await expect.poll(()=>f.evaluate(()=>extrasReviewBusy)).toBe(false);await f.locator('#send').press('Enter');await expect(dialog(f)).toBeVisible();
+   await expect(dialog(f).getByRole('group',{name:'Количество: Имбирь',exact:true}).locator('output')).toHaveText('1');expect(await f.evaluate(()=>__extras.calls.length)).toBe(0);
+  }
+ });
+
+ test(`checkout extras: ${surface} initially complete extras do not show a dialog`,async({page})=>{
+  const f=await open(page,surface);await fill(f);await f.evaluate(()=>{for(const e of extraOptions().filter(e=>e.basic)){if(e.i!==null)selected[e.p.id]=e.i;add(e.p.id);}});
+  await f.locator('#send').press('Enter');await expect(f.locator('#status')).toContainText('ОЖИДАЙТЕ ПОДТВЕРЖДЕНИЯ');await expect(dialog(f)).toHaveCount(0);expect(await f.evaluate(()=>__extras.calls[0].p.extrasConfirmation)).toEqual({version:1,shown:false,confirmed:false,missing:[]});
+ });
+
  test(`checkout extras: ${surface} full live catalog, prices, pictures, counts and totals`,async({page})=>{
   const f=await open(page,surface);await fill(f);
   await f.evaluate(()=>{const e=extraOptions().find(x=>x.label==='Соус Унаги');e.p.opts[e.i][1]=73;selected[e.p.id]=e.i;add(e.p.id);add(e.p.id);});
@@ -55,7 +87,7 @@ for(const surface of ['site','kiosk']){
   for(const e of await f.evaluate(()=>extraOptions().filter(e=>e.basic).map(e=>({key:e.key}))))await dialog(f).locator(`[data-extra-key="${e.key}"] [data-step="1"]`).click();
   await expect(confirm(f)).toHaveText('Подтвердить дополнения и отправить заказ');expect(await f.evaluate(()=>__extras.calls.length)).toBe(0);
   await f.locator('#mm-extras-back').click();await f.locator('#send').press('Enter');await expect(f.locator('#status')).toContainText('ОЖИДАЙТЕ ПОДТВЕРЖДЕНИЯ');
-  const payload=await f.evaluate(()=>__extras.calls[0].p);expect(payload.extrasConfirmation).toEqual({version:1,shown:false,confirmed:false,missing:[]});expect(payload.items).toHaveLength(5);
+  const payload=await f.evaluate(()=>__extras.calls[0].p);expect(payload.extrasConfirmation).toEqual({version:1,shown:true,confirmed:true,missing:[]});expect(payload.items).toHaveLength(5);
  });
 
  for(const kind of ['delivery','pickup'])for(const timing of ['asap','preorder'])test(`checkout extras: ${surface} ${kind}/${timing} explicitly confirms missing and receives kitchen reply`,async({page})=>{
@@ -87,6 +119,20 @@ for(const surface of ['site','kiosk']){
   await card.screenshot({path:test.info().outputPath('birthday-compact.png')});
  });
 }
+
+test('checkout extras: successful send resets review even when additions remain in the cart',async({page})=>{
+ const f=await open(page);await fill(f);await f.evaluate(()=>{const original=MM.rpc;window.__postWaiting=false;MM.rpc=async(name,args)=>{if(name==='create_order'){__postWaiting=true;await new Promise(resolve=>{window.__releasePost=resolve;});}return original.call(MM,name,args);};});
+ await f.locator('#send').press('Enter');await expect(dialog(f)).toBeVisible();await confirm(f).click();await f.waitForFunction(()=>window.__postWaiting);await f.evaluate(()=>{add(1);__releasePost();});await expect(f.locator('#status')).toContainText('ОЖИДАЙТЕ ПОДТВЕРЖДЕНИЯ');expect(await f.evaluate(()=>cart['1:0'].quantity)).toBe(1);
+ await f.locator('#send').press('Enter');await expect(dialog(f)).toBeVisible();expect(await f.evaluate(()=>__extras.calls.length)).toBe(1);
+});
+
+test('checkout extras: saved missing extras describe the submitted snapshot during gift preparation',async({page})=>{
+ const f=await open(page);await fill(f);await f.evaluate(()=>{window.__giftWaiting=false;window.MMGift={enabled:true,capture:async()=>{__giftWaiting=true;await new Promise(resolve=>{window.__releaseGift=resolve;});return null;},release(){},reset(){}};});
+ await f.locator('#send').press('Enter');await expect(dialog(f)).toBeVisible();await confirm(f).click();await f.waitForFunction(()=>window.__giftWaiting);
+ await f.evaluate(()=>{const ginger=extraOptions().find(x=>x.label==='Имбирь');add(ginger.p.id);__releaseGift();});await expect(f.locator('#status')).toContainText('ОЖИДАЙТЕ ПОДТВЕРЖДЕНИЯ');
+ const p=await f.evaluate(()=>__extras.calls[0].p);expect(p.items).toHaveLength(1);expect(p.extrasConfirmation.missing.map(x=>x.name)).toContain('Имбирь');expect(await f.evaluate(()=>Object.values(cart).map(x=>x.name))).toEqual(['Имбирь']);
+ await f.locator('#send').press('Enter');await expect(dialog(f)).toBeVisible();await expect(dialog(f).getByRole('group',{name:'Количество: Имбирь',exact:true}).locator('output')).toHaveText('1');
+});
 
 for(const legacy of [false,true])test(`checkout extras: lost response and reload preserve exact request and payload; legacy=${legacy}`,async({page})=>{
  let f=await open(page);await fill(f);await f.evaluate(()=>{add(1);add(1);document.getElementById('birthday-check').checked=true;renderCart();__extras.fail=true;});

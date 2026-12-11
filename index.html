@@ -246,6 +246,7 @@ async function checkoutOnce(){
   try{sessionStorage.setItem('missmaki-pending-order',JSON.stringify(pending))}catch(e){}
   const result=await submit({...content,requestId:pending.requestId,origin:location.origin});
   if(result.ok!==true)throw Error('Not confirmed');
+  window.MMExtras?.reset?.();
   if(content.fulfillment==='pickup'){try{const saved=JSON.parse(localStorage.getItem('mm-pickup-intent'));if(saved?.id===content.clientIntent)localStorage.removeItem('mm-pickup-intent');}catch(e){}pickupIntent=undefined;}
   try{localStorage.setItem(recordKey,JSON.stringify({requestId:pending.requestId,createdAt:shared?.createdAt||Date.now(),state:'sent',confirmedAt:Date.now()}))}catch(e){}
   // Cart keys belong to the display, not the server. Preserve additions during the request.
@@ -310,4 +311,4 @@ async function submitReview(event){
  status.textContent='Приём отзывов пока настраивается. Пожалуйста, попробуйте позже.';
  return false;
 }
-</script><script src="shared/customer.js?v=launch12" defer></script><script src="shared/checkout-extras.js?v=1" defer></script><footer style="max-width:780px;margin:0 auto;padding:0 18px 24px;text-align:center"><p style="max-width:680px;margin:14px auto;color:#888;font-size:12px;line-height:1.5">Изображения на сайте носят иллюстративный характер. Фактический внешний вид и оформление готовых блюд могут отличаться от представленных изображений.</p></footer></body></html>
+</script><script src="shared/customer.js?v=launch12" defer></script><script src="shared/checkout-extras.js?v=2" defer></script><footer style="max-width:780px;margin:0 auto;padding:0 18px 24px;text-align:center"><p style="max-width:680px;margin:14px auto;color:#888;font-size:12px;line-height:1.5">Изображения на сайте носят иллюстративный характер. Фактический внешний вид и оформление готовых блюд могут отличаться от представленных изображений.</p></footer></body></html>
