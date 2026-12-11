@@ -97,7 +97,7 @@ for(const legacy of [false,true])test(`checkout extras: lost response and reload
 });
 
 test('checkout extras: native-dialog fallback and next customer must confirm again',async({page})=>{
- const f=await open(page);await fill(f);await page.evaluate(()=>Object.defineProperty(HTMLDialogElement.prototype,'showModal',{value:undefined}));
+ const f=await open(page);await fill(f);await page.evaluate(()=>{Object.defineProperty(HTMLDialogElement.prototype,'showModal',{value:undefined});Object.defineProperty(HTMLDialogElement.prototype,'open',{get:()=>undefined});});
  await f.locator('#send').press('Enter');await expect(dialog(f)).toBeVisible();await expect(dialog(f)).toHaveClass('extras-fallback');await page.keyboard.press('Escape');await expect(dialog(f)).not.toBeVisible();
  await f.locator('#send').press('Enter');await expect(dialog(f)).toBeVisible();await confirm(f).click();await expect(f.locator('#status')).toContainText('ОЖИДАЙТЕ ПОДТВЕРЖДЕНИЯ');
  await fill(f);await f.locator('#send').press('Enter');await expect(dialog(f)).toBeVisible();expect(await f.evaluate(()=>__extras.calls.length)).toBe(1);

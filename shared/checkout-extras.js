@@ -1,7 +1,7 @@
 /* Explicit extras review. Uses the existing cart, catalog and idempotent submission. */
 (() => {
  'use strict';
- let dialog, resolveReview, decision, savedOverflow, previousFocus;
+ let dialog, backdrop, resolveReview, decision, savedOverflow, previousFocus;
  const rows = new Map();
  const signature = () => JSON.stringify(Object.values(cart).map(x => [x.sku,x.quantity,x.price]).sort((a,b) => a[0].localeCompare(b[0])));
  const catalog = () => extraOptions();
@@ -16,8 +16,9 @@
   if(confirmed && !Object.keys(cart).length)return;
   decision=confirmed?{signature:signature(),data:metadata(true)}:null;
   const done=resolveReview;resolveReview=null;
-  if(dialog.open && typeof dialog.close==='function')dialog.close();
+  if(dialog.hasAttribute('open') && typeof dialog.close==='function')dialog.close();
   else dialog.removeAttribute('open');
+  if(backdrop)backdrop.hidden=true;
   document.body.style.overflow=savedOverflow;
   previousFocus?.focus({preventScroll:true});
   done(confirmed);
@@ -31,7 +32,7 @@
   dialog.querySelector('#mm-extras-confirm').onclick=()=>finish(true);
   dialog.addEventListener('cancel',e=>{e.preventDefault();finish(false);});
   // A queued close event from the previous review must not cancel a newly opened one.
-  dialog.addEventListener('close',()=>{if(!dialog.open)finish(false);});
+  dialog.addEventListener('close',()=>{if(!dialog.hasAttribute('open'))finish(false);});
   dialog.addEventListener('click',e=>{const r=dialog.getBoundingClientRect();if(e.target===dialog && (e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))finish(false);});
   dialog.addEventListener('keydown',e=>{
    if(!dialog.classList.contains('extras-fallback'))return;
@@ -66,7 +67,7 @@
  }
  function sync(){
   if(decision && decision.signature!==signature())decision=null;
-  if(!dialog?.open)return;
+  if(!dialog?.hasAttribute('open'))return;
   for(const [key,row] of rows){const qty=cart[key]?.quantity||0;row.count.textContent=qty;row.minus.disabled=qty===0;row.plus.disabled=qty>=99;}
   const absent=missing();dialog.querySelector('.extras-total').textContent='Итого: '+fmt(totals().total)+' ₽';
   dialog.querySelector('#mm-extras-missing').textContent=absent.length?'В заказ не добавлены: '+absent.map(x=>x.label).join(', ')+'.':'Все основные дополнения добавлены.';
@@ -77,7 +78,10 @@
   if(decision?.signature===signature())return true;
   ensureDialog();previousFocus=document.activeElement;savedOverflow=document.body.style.overflow;document.body.style.overflow='hidden';
   const result=new Promise(resolve=>{resolveReview=resolve;});
-  if(typeof dialog.showModal==='function')dialog.showModal();else{dialog.classList.add('extras-fallback');dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.setAttribute('open','');}
+  if(typeof dialog.showModal==='function')dialog.showModal();else{
+   if(!backdrop){backdrop=element('div');backdrop.id='mm-extras-backdrop';backdrop.onclick=()=>finish(false);document.body.append(backdrop);}
+   backdrop.hidden=false;dialog.classList.add('extras-fallback');dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.setAttribute('open','');
+  }
   draw();dialog.scrollTop=0;dialog.querySelector('h2').focus({preventScroll:true});return result;
  }
  function decorate(content){
