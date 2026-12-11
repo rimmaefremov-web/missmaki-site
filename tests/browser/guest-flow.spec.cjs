@@ -1,4 +1,4 @@
-const {test,expect}=require('@playwright/test');const {PGlite}=require('@electric-sql/pglite');const fs=require('node:fs');
+const {test,expect}=require('./existing-checkout-fixture.cjs');const {PGlite}=require('@electric-sql/pglite');const fs=require('node:fs');
 let db;let queue=Promise.resolve();const S='33333333-3333-4333-8333-333333333333';
 test.beforeAll(async()=>{
  db=new PGlite();await db.exec("create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key);create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;grant usage on schema auth to anon,authenticated;grant execute on function auth.uid() to anon,authenticated;create publication supabase_realtime;");

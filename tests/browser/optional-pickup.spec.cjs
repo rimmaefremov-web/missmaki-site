@@ -1,5 +1,5 @@
 // UI -> existing SDK contract -> real local PostgreSQL functions/RLS. No live database.
-const {test,expect}=require('@playwright/test');const {PGlite}=require('@electric-sql/pglite');const fs=require('node:fs');const {randomUUID}=require('node:crypto');
+const {test,expect}=require('./existing-checkout-fixture.cjs');const {PGlite}=require('@electric-sql/pglite');const fs=require('node:fs');const {randomUUID}=require('node:crypto');
 const S='33333333-3333-4333-8333-333333333333';let db,date,queue=Promise.resolve();
 function serial(fn){const p=queue.then(fn);queue=p.then(()=>{},()=>{});return p;}
 async function role(id){await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);await db.exec('set role authenticated');}

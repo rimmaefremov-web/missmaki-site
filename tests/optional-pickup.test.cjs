@@ -28,6 +28,15 @@ test('pickup accepts omitted/null/whitespace/partial contacts; provided bad valu
 test('both delivery types still require name, phone, district and address on server',async()=>{
  for(const timing of ['asap','preorder'])for(const field of ['name','phone','area','address'])for(const value of ['',null,'            ']){await buyer();await assert.rejects(create({...payload('delivery',timing),[field]:value}));}
 });
+test('extras acknowledgement persists in existing order payload and staff comment without a migration',async()=>{
+ const customer=await buyer(),confirmation={version:1,shown:true,confirmed:true,missing:[{sku:'34:x',name:'Палочки'}]};
+ const p={...payload('pickup','asap'),extrasConfirmation:confirmation,comment:'Без лука\nДополнения подтверждены. Не добавлены: Палочки.'},request=randomUUID(),order=await create(p,request);
+ const own=(await db.query('select payload,comment,total from public.orders where id=$1',[order.id])).rows[0];assert.deepEqual(own.payload.extrasConfirmation,confirmation);assert.equal(own.comment,p.comment);assert.equal(own.total,p.total);
+ assert.deepEqual(await create(p,request),order);
+ await buyer();assert.equal((await db.query('select id from public.orders where id=$1',[order.id])).rows.length,0);
+ await who(S);const kitchen=(await db.query('select payload,comment from public.orders where id=$1',[order.id])).rows[0];assert.deepEqual(kitchen.payload.extrasConfirmation,confirmation);assert.equal(kitchen.comment,p.comment);
+ await who(customer);await assert.rejects(create({...p,total:1}),/Стоимость изменилась/);
+});
 test('contact-optional checkout does not remove project-wide anti-spam budget',async()=>{
  for(let i=0;i<10;i++){await buyer();await create({...payload('pickup','asap'),comment:String(i)});}await buyer();await assert.rejects(create(payload('pickup','asap')),/Слишком много заявок/);
 });

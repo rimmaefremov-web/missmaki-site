@@ -1,4 +1,4 @@
-const {test,expect}=require('@playwright/test');
+const {test,expect}=require('./existing-checkout-fixture.cjs');
 async function setup(context){
  await context.route(/https:\/\/[^/]*(tatnet\.cloud|yandex\.ru|yandex\.net|yastatic\.net)(\/|$)/,r=>r.abort());
  await context.route('**/shared/config.js',r=>r.fulfill({contentType:'application/javascript',body:"window.MISSMAKI_CONFIG={enabled:true,supabaseUrl:'https://fixture.example',publishableKey:'FIXTURE_ONLY'}"}));
