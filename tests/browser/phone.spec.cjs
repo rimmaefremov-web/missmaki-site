@@ -1,4 +1,4 @@
-const {test,expect}=require('@playwright/test');
+const {test,expect}=require('./existing-checkout-fixture.cjs');
 async function setup(page){
  await page.route('**/shared/config.js',r=>r.fulfill({contentType:'application/javascript',body:"window.MISSMAKI_CONFIG={enabled:true,supabaseUrl:'https://fixture.example',publishableKey:'FIXTURE_ONLY'};"}));
  await page.route('**/shared/vendor/supabase.js',r=>r.fulfill({contentType:'application/javascript',body:`window.__phone={posts:[],customer:0};window.supabase={createClient:()=>({auth:{getSession:async()=>({data:{session:{user:{id:'fixture'}}}})},rpc:async(name,args)=>{if(name==='create_order'){__phone.posts.push(args);return {error:{message:'ДИАГНОСТИКА: остановлено до настоящего сервера'}};}if(name==='availability')return {data:{ok:true,available:true}};return {data:[]};},from(){const q={select(){return q},eq(){return q},maybeSingle:async()=>({data:null})};return q;},channel(){const c={on(){return c},subscribe(){return c}};return c},removeChannel(){}})};`}));

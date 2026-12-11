@@ -1,0 +1,103 @@
+/* Explicit extras review. Uses the existing cart, catalog and idempotent submission. */
+(() => {
+ 'use strict';
+ let dialog, resolveReview, decision, savedOverflow, previousFocus;
+ const rows = new Map();
+ const signature = () => JSON.stringify(Object.values(cart).map(x => [x.sku,x.quantity,x.price]).sort((a,b) => a[0].localeCompare(b[0])));
+ const catalog = () => extraOptions();
+ const missing = () => catalog().filter(x => x.basic && !(cart[x.key]?.quantity > 0));
+ const metadata = shown => ({version:1,shown,confirmed:shown,missing:missing().map(x => ({sku:ORDER_SKUS[x.key],name:x.label}))});
+ const note = data => data.shown ? 'Дополнения подтверждены. '+(data.missing.length ? 'Не добавлены: '+data.missing.map(x => x.name).join(', ')+'.' : 'Все основные дополнения добавлены.') : '';
+ const canonical = x => JSON.stringify(x,(_k,v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(k => [k,v[k]])) : v);
+ function draft(){try{return JSON.parse(localStorage.getItem('mm-pending-submission'))?.payload;}catch{return null;}}
+ function element(tag,text,className){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n;}
+ function finish(confirmed){
+  if(!resolveReview)return;
+  if(confirmed && !Object.keys(cart).length)return;
+  decision=confirmed?{signature:signature(),data:metadata(true)}:null;
+  const done=resolveReview;resolveReview=null;
+  if(dialog.open && typeof dialog.close==='function')dialog.close();
+  else dialog.removeAttribute('open');
+  document.body.style.overflow=savedOverflow;
+  previousFocus?.focus({preventScroll:true});
+  done(confirmed);
+ }
+ function ensureDialog(){
+  if(dialog)return;
+  dialog=element('dialog');dialog.id='mm-extras-dialog';dialog.setAttribute('aria-labelledby','mm-extras-title');dialog.setAttribute('aria-describedby','mm-extras-description');
+  dialog.innerHTML='<div class="extras-heading"><h2 id="mm-extras-title" tabindex="-1">Не забыли дополнения?</h2><p id="mm-extras-description" class="extras-description">Соусы, имбирь, васаби и палочки приобретаются отдельно и не входят в стоимость роллов и сетов</p></div><div id="mm-extras-list"></div><div class="extras-footer"><p class="extras-total" aria-live="polite"></p><p id="mm-extras-missing" aria-live="polite"></p><div class="extras-actions"><button id="mm-extras-back" type="button">Вернуться к заказу</button><button id="mm-extras-confirm" type="button"></button></div></div>';
+  document.body.append(dialog);
+  dialog.querySelector('#mm-extras-back').onclick=()=>finish(false);
+  dialog.querySelector('#mm-extras-confirm').onclick=()=>finish(true);
+  dialog.addEventListener('cancel',e=>{e.preventDefault();finish(false);});
+  // A queued close event from the previous review must not cancel a newly opened one.
+  dialog.addEventListener('close',()=>{if(!dialog.open)finish(false);});
+  dialog.addEventListener('click',e=>{const r=dialog.getBoundingClientRect();if(e.target===dialog && (e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))finish(false);});
+  dialog.addEventListener('keydown',e=>{
+   if(!dialog.classList.contains('extras-fallback'))return;
+   if(e.key==='Escape'){e.preventDefault();finish(false);}
+   if(e.key==='Tab'){
+    const buttons=[...dialog.querySelectorAll('button:not(:disabled)')],first=buttons[0],last=buttons[buttons.length-1];
+    if(e.shiftKey && (document.activeElement===first||document.activeElement===dialog.querySelector('h2'))){e.preventDefault();last?.focus();}
+    else if(!e.shiftKey && document.activeElement===last){e.preventDefault();first?.focus();}
+   }
+  });
+ }
+ function draw(){
+  const list=dialog.querySelector('#mm-extras-list');list.replaceChildren();rows.clear();
+  for(const entry of catalog()){
+   const card=element('article',undefined,'extras-item');card.dataset.extraKey=entry.key;
+   if(entry.photo){const img=element('img',undefined,'extras-photo');img.src=entry.photo;img.alt=entry.label;card.append(img);}
+   const copy=element('div'),name=element('h3',entry.label,'extras-name'),portion=element('p',entry.portion+' — '+fmt(entry.price)+' ₽','extras-portion'),counter=element('div',undefined,'extras-counter');counter.setAttribute('role','group');counter.setAttribute('aria-label','Количество: '+entry.label);
+   const minus=element('button','−'),count=element('output','0'),plus=element('button','+');
+   for(const [button,delta] of [[minus,-1],[plus,1]]){
+    button.type='button';button.dataset.step=delta;button.setAttribute('aria-label',(delta<0?'Уменьшить количество: ':'Увеличить количество: ')+entry.label);
+    button.onclick=()=>{
+     if(delta<0)change(entry.key,-1);
+     else if((cart[entry.key]?.quantity||0)<99){
+      const before=selected[entry.p.id];if(entry.i!==null)selected[entry.p.id]=entry.i;
+      try{add(entry.p.id);}finally{if(before===undefined)delete selected[entry.p.id];else selected[entry.p.id]=before;}
+     }
+    };
+   }
+   count.setAttribute('aria-live','polite');count.setAttribute('aria-label','Количество в корзине');counter.append(minus,count,plus);copy.append(name,portion,counter);card.append(copy);list.append(card);rows.set(entry.key,{minus,count,plus});
+  }
+  sync();
+ }
+ function sync(){
+  if(decision && decision.signature!==signature())decision=null;
+  if(!dialog?.open)return;
+  for(const [key,row] of rows){const qty=cart[key]?.quantity||0;row.count.textContent=qty;row.minus.disabled=qty===0;row.plus.disabled=qty>=99;}
+  const absent=missing();dialog.querySelector('.extras-total').textContent='Итого: '+fmt(totals().total)+' ₽';
+  dialog.querySelector('#mm-extras-missing').textContent=absent.length?'В заказ не добавлены: '+absent.map(x=>x.label).join(', ')+'.':'Все основные дополнения добавлены.';
+  const confirm=dialog.querySelector('#mm-extras-confirm');confirm.textContent=absent.length?'Продолжить без недостающих дополнений':'Подтвердить дополнения и отправить заказ';confirm.disabled=!Object.keys(cart).length;
+ }
+ async function confirm(){
+  if(!missing().length){decision={signature:signature(),data:metadata(false)};return true;}
+  if(decision?.signature===signature())return true;
+  ensureDialog();previousFocus=document.activeElement;savedOverflow=document.body.style.overflow;document.body.style.overflow='hidden';
+  const result=new Promise(resolve=>{resolveReview=resolve;});
+  if(typeof dialog.showModal==='function')dialog.showModal();else{dialog.classList.add('extras-fallback');dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.setAttribute('open','');}
+  draw();dialog.scrollTop=0;dialog.querySelector('h2').focus({preventScroll:true});return result;
+ }
+ function decorate(content){
+  if(decision?.signature!==signature())throw Error('Подтвердите выбранные дополнения перед отправкой заказа.');
+  // An older lost-response draft must keep its exact payload and request ID.
+  // Adding a field to that retry would change its existing fingerprint.
+  const old=draft();if(old && !old.extrasConfirmation && canonical(content)===canonical(old))return;
+  content.extrasConfirmation=decision.data;
+  const summary=note(decision.data);if(summary)content.comment=[content.comment,summary].filter(Boolean).join('\n');
+ }
+ // Restore only this cart's acknowledged review, keeping lost-response retries identical.
+ const old=draft(),data=old?.extrasConfirmation;
+ if(data?.version===1 && Array.isArray(data.missing) && typeof data.shown==='boolean' && data.confirmed===data.shown){
+  const expected=metadata(data.shown),items=Object.values(cart).map(x=>[ORDER_SKUS[x.sku],x.quantity,x.price]).sort(),saved=(old.items||[]).map(x=>[x.sku,x.quantity,x.price]).sort();
+  if(canonical(data)===canonical(expected) && canonical(items)===canonical(saved)){
+   const field=document.getElementById('comment'),summary=note(data);
+   if(summary && field.value===summary)field.value='';else if(summary && field.value.endsWith('\n'+summary))field.value=field.value.slice(0,-summary.length-1);
+   decision={signature:signature(),data};
+  }
+ }
+ document.addEventListener('mm-cart-updated',sync);
+ window.MMExtras=Object.freeze({confirm,decorate});
+})();

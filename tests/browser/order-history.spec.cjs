@@ -1,4 +1,4 @@
-const {test,expect}=require('@playwright/test');
+const {test,expect}=require('./existing-checkout-fixture.cjs');
 async function setup(page){await page.route('**/shared/config.js',r=>r.fulfill({contentType:'application/javascript',body:'window.MISSMAKI_CONFIG={enabled:false};'}));}
 const receipt={number:700,createdAt:'2026-12-01T14:00:00Z',fulfillment:'delivery',timing:'preorder',requestedDate:'2026-12-02',requestedTime:'18:30',delivery:200,total:1140,items:[{sku:'5:0',price:470,quantity:2}],name:'PRIVATE',phone:'PRIVATE',address:'PRIVATE',comment:'PRIVATE'};
 test('history: receipt whitelist, duplicate suppression, details and clear confirmation preserve other browser data',async({page})=>{

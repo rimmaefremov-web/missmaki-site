@@ -1,4 +1,4 @@
-const {test,expect}=require('@playwright/test');
+const {test,expect}=require('./existing-checkout-fixture.cjs');
 // Browser contract tests use an explicit fake API. These do not prove Supabase deployment.
 async function mock(page,{staff=false,offline=false}={}){
  await page.addInitScript(()=>Object.defineProperty(crypto,'randomUUID',{value:undefined,configurable:true}));
