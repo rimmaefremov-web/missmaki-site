@@ -40,12 +40,12 @@ jobs:
             test "$(apkanalyzer manifest debuggable "$apk")" = 'false'
           done
           test "$(apkanalyzer manifest application-id android-printer/app/build/outputs/apk/photoTest/app-photoTest.apk)" = 'ru.missmaki.kitchenprinter.phototest'
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: MissMaki-Kitchen-test-APK
           path: android-printer/app/build/outputs/apk/debug/*.apk
           retention-days: 30
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: MissMaki-Photo-Test-APK
           path: android-printer/app/build/outputs/apk/photoTest/*.apk
@@ -58,7 +58,7 @@ jobs:
           grep -F 'Signer #1 certificate SHA-256 digest: 484a1f4e01642f6d6af4f4963eb6ecc0b07f42bef024c5ff494ac98eee459b81' "$RUNNER_TEMP/photo-auto-certificate.txt"
           test "$(apkanalyzer manifest application-id "$apk")" = 'ru.missmaki.kitchenprinter.photoauto'
           test "$(apkanalyzer manifest debuggable "$apk")" = 'false'
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: MissMaki-Photo-Auto-Test-APK
           path: android-printer/distribution/MissMaki-Photo-Auto-1.0.apk
@@ -91,7 +91,7 @@ jobs:
         run: |
           mkdir -p android-printer/app/build/final-download
           cp android-printer/app/build/outputs/apk/release/app-release.apk android-printer/app/build/final-download/MissMaki-Kitchen-1.0.2.apk
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: env.MISSMAKI_RELEASE_READY == 'true'
         with:
           name: MissMaki-Kitchen-1.0.2-APK
@@ -144,7 +144,7 @@ jobs:
           script: |
             adb shell dumpsys webviewupdate
             gradle -p android-printer connectedPhotoTestAndroidTest --no-daemon --max-workers=2
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: Android-WebView-test-report-${{ matrix.api }}
