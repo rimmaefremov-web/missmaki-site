@@ -26,6 +26,7 @@ if(window.MM?.enabled){
  const originalCheckout=checkout;
  const analytics=(name,...args)=>{try{window.MMAnalytics?.[name]?.(...args);}catch(e){}};
  const screen=document.getElementById('status'),paymentInfo=document.getElementById('payment-info');
+ screen.setAttribute('role','status');screen.setAttribute('aria-live','polite');
  for(const n of paymentInfo.querySelectorAll(':scope > h3,:scope > p'))n.hidden=true;
  const pickup = document.createElement('section');
  pickup.id = 'pickup-confirmation';
@@ -60,7 +61,7 @@ if(window.MM?.enabled){
  @keyframes mm-order-wait{to{transform:rotate(360deg)}}
  @media(prefers-reduced-motion:reduce){#status.order-screen[data-waiting="true"]::after{animation-duration:3s}}
  `;document.head.append(screenStyle);
- let waiting=false,wake,wakeRequest=false,lastOrder,watchVersion=0;
+ let waiting=false,wake,wakeRequest=false,lastOrder,watchVersion=0,kioskNeedsFreshSession=false;
  async function keepAwake(){
   if(!waiting||document.hidden||wake||wakeRequest||!navigator.wakeLock?.request)return;
   wakeRequest=true;try{const lock=await navigator.wakeLock.request('screen');if(!waiting||document.hidden){await lock.release();return;}wake=lock;lock.addEventListener('release',()=>{if(wake===lock)wake=null;});}catch(e){}finally{wakeRequest=false;}
@@ -69,6 +70,7 @@ if(window.MM?.enabled){
  function showOrder(data){
   const changed=lastOrder?.status!==data.status;
   lastOrder=data;
+  if(window.MISSMAKI_KIOSK&&['accepted','rejected','completed'].includes(data.status))kioskNeedsFreshSession=true;
   const number=Number(data.number);
   const cell=data.pickup_number;
   const showPickup=data.status==='accepted'&&data.fulfillment==='pickup'&&
@@ -92,17 +94,26 @@ if(window.MM?.enabled){
  window.addEventListener('pageshow',()=>{keepAwake();document.dispatchEvent(new Event('visibilitychange'));});
  window.addEventListener('pointerdown',()=>{if(waiting)keepAwake();},{passive:true});
 
- let stopWatching,lastSubmissionError;
+ let stopWatching,stopReviews,lastSubmissionError;
+ function subscribeReviews(){stopReviews?.();stopReviews=MM.subscribe(refreshReviews,undefined,{interval:30000,tables:['reviews']});}
  submit=async order=>{
+  const mayRotate=kioskNeedsFreshSession&&!localStorage.getItem('mm-pending-submission');
+  stopWatching?.();stopWatching=null;const submissionVersion=++watchVersion;
+  let posted=false;
   lastSubmissionError=null;lastOrder=null;pickup.hidden=true;waitState(true);
-  await MM.customer();
   const {requestId,origin,...payload}=order;
+  try{
+  screen.textContent='Подключаемся к серверу. Пожалуйста, подождите…';
+  screen.scrollIntoView({behavior:'smooth',block:'center'});
+  if(mayRotate){stopReviews?.();MM.resetKioskCustomer();kioskNeedsFreshSession=false;document.getElementById('review-status').textContent='';}
   analytics('attempt',requestId,payload.fulfillment,payload.timing);
   localStorage.setItem('mm-pending-submission',JSON.stringify({requestId,payload}));
   localStorage.setItem('missmaki-active-order',requestId);
-  watchOrder(requestId);
-  try{
+  await MM.customer();
+  if(window.MISSMAKI_KIOSK)subscribeReviews();
+  screen.textContent='Отправляем заказ. Пожалуйста, подождите…';
   const gift=payload.giftFingerprint?window.MMGift?.payload():null;
+  posted=true;
   const result=await MM.rpc(payload.giftFingerprint?'create_order_with_gift':'create_order',payload.giftFingerprint?{p_request:requestId,p:payload,p_gift:gift}:{p_request:requestId,p:payload});
   if(result?.ok!==true||typeof result.id!=='string'||!result.id||!Number.isSafeInteger(Number(result.number))||Number(result.number)<1)throw Error('Сервер не подтвердил сохранение заказа. Повторите отправку с прежней корзиной.');
   window.MMGift?.reset();
@@ -111,10 +122,16 @@ if(window.MM?.enabled){
 
   localStorage.removeItem('mm-pending-submission');
   return result;
-  }catch(e){window.MMGift?.offerDiscard();lastSubmissionError=MMCompat.message(e);if(!lastOrder)waitState(false);throw e;}
+  }catch(e){window.MMTechnical?.record('checkout_failed');window.MMGift?.offerDiscard();lastSubmissionError=MMCompat.message(e);if(!lastOrder)waitState(false);screen.scrollIntoView({behavior:'smooth',block:'center'});
+   // A lost POST response is ambiguous. Read back once the error is visible;
+   // never automatically POST again, and ignore an older attempt's timer.
+   if(posted)setTimeout(()=>{if(watchVersion===submissionVersion)watchOrder(requestId);},1000);
+   throw e;}
  };
  jsonpGet=async params=>{await MM.customer();return MM.rpc('availability',{p_date:params.date,p_time:params.time});};
- checkout=async()=>{if(window.MMPhone&&!MMPhone.checkField())return;try{MMCompat.ensureCheckoutCrypto();await MM.customer();await originalCheckout();}catch(e){document.getElementById('status').textContent=MMCompat.message(e);}finally{if(!busy)window.MMGift?.release();}};
+ // Open the extras/validation flow immediately. Authentication belongs to submit,
+ // where the existing single-flight lock, stable request ID and busy UI are active.
+ checkout=async()=>{if(window.MISSMAKI_KIOSK&&lastOrder?.status==='new'&&!localStorage.getItem('mm-pending-submission')){showOrder(lastOrder);screen.scrollIntoView({behavior:'smooth',block:'center'});return;}if(window.MMPhone&&!MMPhone.checkField())return;try{MMCompat.ensureCheckoutCrypto();await originalCheckout();}catch(e){screen.textContent=MMCompat.message(e);screen.scrollIntoView({behavior:'smooth',block:'center'});}finally{if(!busy)window.MMGift?.release();}};
  watchOrder=id=>{
   if(!id)return;
   try{localStorage.setItem('missmaki-active-order',id);}catch(e){}
@@ -123,6 +140,7 @@ if(window.MM?.enabled){
    const data=await MM.order(id);if(version!==watchVersion)return;
    if(!data){if(!lastOrder)screen.textContent=lastSubmissionError?'Не удалось подтвердить отправку. '+lastSubmissionError+' Повторите с той же корзиной.':'Проверяем сохранение заказа. Не отправляйте новый заказ.';return;}
    analytics('status',id,data);showOrder(data);
+   if(['completed','rejected'].includes(data.status)){stopWatching?.();stopWatching=null;}
   },ok=>{if(!ok&&version===watchVersion&&(!lastOrder||lastOrder.status==='new')){screen.textContent=(lastOrder?MM.orderMessage(lastOrder)+'\n\n':'')+'Нет связи с кухней. Сохранённый заказ проверим при восстановлении интернета. Не отправляйте новый заказ.';}});
  };
 
@@ -165,5 +183,7 @@ if(window.MM?.enabled){
    setMethod();updateTiming();if(p.requestedTime)document.getElementById('preorder-time').value=p.requestedTime;
   }
  }catch(e){document.getElementById('status').textContent='Не удалось восстановить черновик заказа. Свяжитесь с MissMaki перед новой отправкой.';}
- (async()=>{try{const hasSession=await MM.hasCustomer();const active=localStorage.getItem('missmaki-active-order');if(active&&hasSession)watchOrder(active);MM.subscribe(refreshReviews);}catch(e){document.getElementById('review-status').textContent=MMCompat.message(e,'Не удалось подключиться. Проверьте интернет и откройте сайт в Safari или Chrome.');}})();
+ (async()=>{try{const active=localStorage.getItem('missmaki-active-order');if(active&&await MM.hasCustomer())watchOrder(active);}catch(e){document.getElementById('review-status').textContent=MMCompat.message(e,'Не удалось подключиться. Проверьте интернет и откройте сайт в Safari или Chrome.');}
+ // Reviews are independent of checkout and do not need an orders realtime channel.
+ subscribeReviews();})();
 }

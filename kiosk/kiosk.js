@@ -16,6 +16,8 @@ let frame;
 let timer;
 let gesture;
 let isOpen = false;
+let loading = false;
+let menuReady = false;
 
 function removeLegacyCheckoutData() {
   const keys = new Set(['mm-pending-submission', 'missmaki-active-order',
@@ -35,13 +37,15 @@ function removeLegacyCheckoutData() {
 }
 
 async function loadMenu() {
-  menu.replaceChildren();
+  if (loading) return;
+  loading = true;
   const nextFrame = document.createElement('iframe');
-  frame = nextFrame;
+  const controller = new AbortController();
+  const deadline = setTimeout(() => controller.abort(), 20000);
   try {
     const [response, checkout] = await Promise.all([
-      fetch(menuUrl, { mode: 'same-origin' }),
-      fetch(new URL('kiosk/checkout.js?v=2', menuUrl), { mode: 'same-origin' }),
+      fetch(menuUrl, { mode: 'same-origin', cache: 'no-cache', signal: controller.signal }),
+      fetch(new URL('kiosk/checkout.js?v=stability1', menuUrl), { mode: 'same-origin', cache: 'no-cache', signal: controller.signal }),
     ]);
     if (!response.ok || !checkout.ok) throw new Error('Menu unavailable');
     const page = new DOMParser().parseFromString(await response.text(), 'text/html');
@@ -54,12 +58,19 @@ async function loadMenu() {
     page.head.prepend(setup);
     nextFrame.srcdoc = '<!doctype html>' + page.documentElement.outerHTML;
   } catch {
+    // Keep an already usable menu/cart when a background reload fails.
+    if (menuReady) return;
     const retry = document.createElement('button');
     retry.textContent = 'Не удалось загрузить меню. Повторить';
     retry.addEventListener('click', loadMenu);
     menu.replaceChildren(retry);
     return;
+  } finally {
+    clearTimeout(deadline);
+    loading = false;
   }
+  frame = nextFrame;
+  menuReady = true;
   nextFrame.title = 'Меню и оформление заказа MissMaki';
   nextFrame.addEventListener('load', event => {
     if (event.currentTarget !== frame) return;
@@ -128,7 +139,7 @@ function openMenu() {
   menu.inert = false;
   splash.inert = true;
   splash.classList.add('open');
-  frame.focus({ preventScroll: true });
+  frame?.focus({ preventScroll: true });
   resetTimer();
 }
 
@@ -165,4 +176,5 @@ information.addEventListener('close', () => {
 menu.inert = true;
 removeLegacyCheckoutData();
 listenForActivity(document);
+window.addEventListener('online', () => { if (!menuReady) loadMenu(); });
 loadMenu();
