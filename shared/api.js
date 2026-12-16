@@ -37,7 +37,7 @@
  const c=window.MISSMAKI_CONFIG;
  let client;
  // Local, bounded diagnostic codes only. Never store messages, URLs, payloads or identities.
- const technicalCodes=new Set(['network_timeout','network_failed','session_timeout','checkout_failed','menu_failed','javascript_failed']);
+ const technicalCodes=new Set(['network_timeout','network_failed','session_timeout','checkout_failed','menu_failed','javascript_failed','photo_timeout']);
  window.MMTechnical={record(code){if(!technicalCodes.has(code))return;try{const storage=window.MISSMAKI_KIOSK&&window.parent&&window.parent!==window?window.parent.localStorage:localStorage;const key='mm-technical-v1';let rows=JSON.parse(storage.getItem(key)||'[]');if(!Array.isArray(rows))rows=[];rows=rows.filter(r=>technicalCodes.has(r.code)&&Number.isFinite(r.at)&&Date.now()-r.at<7*86400000).slice(-49).map(({code,at})=>({code,at,revision:'stability1'}));const previous=rows[rows.length-1];if(previous?.code===code&&Date.now()-previous.at<30000)return;rows.push({code,at:Date.now(),revision:'stability1'});storage.setItem(key,JSON.stringify(rows));}catch(e){}}};
  const failedImages=new Set();
  window.addEventListener?.('error',event=>{
