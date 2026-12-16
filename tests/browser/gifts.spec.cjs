@@ -77,6 +77,9 @@ test('gift order identification: persistent badge without packing action, status
 
 for(const kind of ['delivery','pickup'])for(const timing of ['asap','preorder'])test(`kiosk has no gift UI or gift API: ${kind}/${timing}`,async({page,context})=>{
  await setup(context);await page.goto('/kiosk.html');await page.locator('#open-menu').click();await expect(page.frameLocator('#menu iframe').locator('#send')).toBeVisible();const f=page.frames().find(f=>f.url()==='about:srcdoc');
+ // The menu paints before deferred checkout scripts; exercise the real guard,
+ // rather than catching an unrelated "MM is not defined" during that interval.
+ await f.waitForFunction(()=>window.MM?.rpc&&window.MMExtras);
  await expect(f.locator('#mm-gift')).toHaveCount(0);expect(await f.evaluate(()=>typeof MMGift)).toBe('undefined');
  const errors=await f.evaluate(async()=>{const out=[];for(const [name,args] of [['create_order_with_gift',{}],['create_order',{p:{giftFingerprint:'x'}}]])try{await MM.rpc(name,args);out.push('allowed')}catch(e){out.push(e.message)}return out;});expect(errors.every(s=>s.includes('личного устройства'))).toBe(true);
  await f.evaluate(({kind,timing})=>{isOpen=()=>true;add(1);document.querySelector(`input[name=fulfillment][value=${kind}]`).checked=true;setMethod();document.querySelector(`input[name=orderTiming][value=${timing}]`).checked=true;updateTiming();if(timing==='preorder'){document.getElementById('preorder-date').value=new Date(Date.now()+86400000).toISOString().slice(0,10);refreshSlots();document.getElementById('preorder-time').value='18:30';}document.getElementById('name').value='Тест';document.getElementById('phone').value='1234567890';document.getElementById('area').selectedIndex=1;document.getElementById('address').value='Тестовый адрес';updateHours();},{kind,timing});
