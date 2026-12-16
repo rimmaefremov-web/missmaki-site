@@ -176,10 +176,31 @@ const ORDER_SKUS={
 };
 let busy=false,pending=null;let submit,jsonpGet,watchOrder;
 let extrasReviewBusy=false;
+let checkoutPageReady=false,checkoutWaitingForPage=false;
+const checkoutPageReadyPromise=new Promise(resolve=>{
+ document.addEventListener('DOMContentLoaded',()=>{checkoutPageReady=true;resolve();},{once:true});
+});
 async function checkout(){
  if(!isOpen()&&!isPreorder()){showClosed();return;}
- if(busy||extrasReviewBusy)return;
+ if(busy||extrasReviewBusy||checkoutWaitingForPage)return;
  if(!Object.keys(cart).length)return alert('Корзина пуста');
+ // The menu can now render before the deferred review module on a slow connection.
+ if(!window.MMExtras&&!checkoutPageReady){
+  const button=document.getElementById('send'),status=document.getElementById('status');
+  const label='Загружаем оформление…',previous=status.textContent;
+  checkoutWaitingForPage=true;
+  button.setAttribute('data-mm-preparing','');button.setAttribute('aria-busy','true');
+  button.disabled=true;button.textContent=label;status.textContent=label;
+  let timeout;
+  try{await Promise.race([checkoutPageReadyPromise,new Promise(resolve=>{timeout=setTimeout(resolve,15000);})]);}
+  finally{
+   clearTimeout(timeout);checkoutWaitingForPage=false;
+   button.removeAttribute('data-mm-preparing');button.removeAttribute('aria-busy');updateHours();
+   if(status.textContent===label)status.textContent=previous;
+  }
+  if(!isOpen()&&!isPreorder()){showClosed();return;}
+  if(!Object.keys(cart).length)return alert('Корзина пуста');
+ }
  if(!window.MMExtras){document.getElementById('status').textContent='Не удалось загрузить проверку дополнений. Обновите страницу и повторите попытку. Заказ не отправлен.';return;}
  extrasReviewBusy=true;
  try{
