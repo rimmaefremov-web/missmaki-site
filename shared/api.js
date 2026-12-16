@@ -137,6 +137,21 @@
   async order(request){
    await this.customer();
    if(this.databaseGuest())return this.rawRpc('guest_order',{p_token:this.guestRecord().token,p_request:request});
+   // Replace the existing read, never add another polling loop. Older servers
+   // retain their previous screen until the additive timing API is installed.
+   if(window.MMOrderTiming&&this._orderTiming!==false){
+    const started=performance.now();
+    try{
+     const state=await this.rawRpc('customer_order_state',{p_request:request});
+     if(state?.version===14&&Object.prototype.hasOwnProperty.call(state,'order')){
+      this.orderClock??=MMOrderTiming.createClock();
+      if(!this.orderClock.sample(state.server_now,started,performance.now()))throw Error('Не удалось сверить время с кухней. Проверяем соединение.');
+      this._orderTiming=true;return state.order?{...state.order,server_now:state.server_now}:null;
+     }
+     if(this._orderTiming)throw Error('Не удалось получить подтверждение кухни. Проверяем соединение.');
+     this._orderTiming=false;
+    }catch(error){if(error?.code==='PGRST202')this._orderTiming=false;else throw error;}
+   }
    let result=await this.client().from('orders').select('number,status,minutes,fulfillment,timing,requested_date,requested_time,pickup_number,total,items,is_test').eq('request_id',request).maybeSingle();
    // Backward compatibility before migration 008 is approved and installed.
    if(['42703','PGRST204'].includes(result.error?.code))result=await this.client().from('orders').select('number,status,minutes').eq('request_id',request).maybeSingle();

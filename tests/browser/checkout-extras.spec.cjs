@@ -62,13 +62,27 @@ for(const surface of ['site','kiosk']){
   await f.locator('#send').press('Enter');await expect(dialog(f)).toBeVisible();await expect(dialog(f).locator('h2')).toHaveText('Не забыли дополнения?');
   const catalog=await f.evaluate(()=>extraOptions().map(({key,label,price,portion,photo})=>({key,label,price,portion,photo})));
   expect(catalog).toHaveLength(7);await expect(f.locator('#extras-notice')).toHaveCount(0);
-  for(const entry of catalog){const row=dialog(f).locator(`[data-extra-key="${entry.key}"]`);await expect(row.locator('h3')).toHaveText(entry.label);await expect(row.locator('.extras-portion')).toHaveText(entry.portion+' — '+entry.price.toLocaleString('ru-RU')+' ₽');expect(await row.locator('img').getAttribute('src')).toBe(entry.photo);await expect(row.locator('output')).toHaveText(entry.label==='Соус Унаги'?'2':'0');}
+  for(const entry of catalog){const row=dialog(f).locator(`[data-extra-key="${entry.key}"]`);await expect(row.locator('h3')).toHaveText(entry.label);await expect(row.locator('.extras-portion')).toHaveText(entry.portion+' — '+entry.price.toLocaleString('ru-RU')+' ₽');expect(await row.locator('img').getAttribute('src')).toMatch(/^\.\/assets\/extras-popup\/[a-z]+-[a-f0-9]{12}\.webp$/);await expect(row.locator('output')).toHaveText(entry.label==='Соус Унаги'?'2':'0');}
   const row=dialog(f).getByRole('group',{name:'Количество: Соевый соус',exact:true});await row.getByRole('button',{name:'Увеличить',exact:false}).click();await expect(row.locator('output')).toHaveText('1');await expect(f.locator('#cart')).toContainText('Соевый');
   expect(await f.evaluate(()=>__extras.calls.length)).toBe(0);
   const state=await f.evaluate(()=>{const soy=extraOptions().find(x=>x.label==='Соевый соус');change(soy.key,1);return {total:totals().total,key:soy.key};});await expect(row.locator('output')).toHaveText('2');await expect(dialog(f).locator('.extras-total')).toContainText(state.total.toLocaleString('ru-RU'));
   await row.getByRole('button',{name:'Уменьшить',exact:false}).click();await row.getByRole('button',{name:'Уменьшить',exact:false}).click();await expect(row.locator('output')).toHaveText('0');
   const target=await row.locator('button').last().boundingBox();expect(target.width).toBeGreaterThanOrEqual(48);expect(target.height).toBeGreaterThanOrEqual(48);
   await f.locator('#mm-extras-back').click();await expect(dialog(f)).not.toBeVisible();expect(await f.evaluate(()=>__extras.calls.length)).toBe(0);
+ });
+
+ test(`checkout extras: ${surface} seven approved popup photos load only on review and never replace menu photographs`,async({page})=>{
+  const requested=[];page.on('request',r=>{if(r.url().includes('/assets/extras-popup/'))requested.push(r.url());});
+  const f=await open(page,surface);await fill(f);const before=await f.evaluate(()=>({photos:JSON.stringify(approvedPhotos),menu:[...document.querySelectorAll('#menu img')].map(i=>i.getAttribute('src')),catalog:extraOptions().map(x=>({key:x.key,photo:x.photo,price:x.price,portion:x.portion}))}));
+  expect(requested).toEqual([]);await f.locator('#send').press('Enter');await expect(dialog(f)).toBeVisible();
+  const names={'Палочки':'chopsticks','Васаби':'wasabi','Имбирь':'ginger','Соус Унаги':'unagi','Соус Цезарь':'caesar','Соус Спайси':'spicy','Соевый соус':'soy'},seen=[];
+  for(const [label,name] of Object.entries(names)){
+   const row=dialog(f).locator('.extras-item').filter({has:f.locator('.extras-name').filter({hasText:new RegExp('^'+label+'$')})}),img=row.locator('img');
+   expect(await img.getAttribute('src')).toMatch(new RegExp('^\\./assets/extras-popup/'+name+'-[a-f0-9]{12}\\.webp$'));seen.push(await img.getAttribute('src'));
+   const size=await img.evaluate(async n=>{n.loading='eager';await n.decode();return {width:n.naturalWidth,height:n.naturalHeight,fit:getComputedStyle(n).objectFit};});expect(size).toEqual({width:384,height:256,fit:'contain'});
+  }
+  expect(new Set(seen).size).toBe(7);expect(await f.evaluate(()=>({photos:JSON.stringify(approvedPhotos),menu:[...document.querySelectorAll('#menu img')].map(i=>i.getAttribute('src')),catalog:extraOptions().map(x=>({key:x.key,photo:x.photo,price:x.price,portion:x.portion}))}))).toEqual(before);
+  await f.locator('#mm-extras-back').click();expect(await f.evaluate(()=>__extras.calls.length)).toBe(0);
  });
 
  test(`checkout extras: ${surface} cancel, Escape, external close and repeated send never submit`,async({page})=>{

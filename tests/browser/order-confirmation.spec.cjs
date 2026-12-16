@@ -1,6 +1,6 @@
 const {test,expect}=require('@playwright/test');
 async function setup(page,slow=false){
- const paths={'index.html':'preview-tools/confirmation.html','demo.js':'preview-tools/confirmation.js','confirmation.css':'preview-tools/confirmation.css','order-timing.js':'shared/order-timing.js','order-confirmation.js':'shared/order-confirmation.js'};
+ const paths={'index.html':'preview-tools/confirmation.html','demo.js':'preview-tools/confirmation.js','confirmation.css':'preview-tools/confirmation.css','order-confirmation.css':'shared/order-confirmation.css','order-timing.js':'shared/order-timing.js','order-confirmation.js':'shared/order-confirmation.js'};
  await page.route('**/test/confirmation/**',async r=>{const name=new URL(r.request().url()).pathname.split('/').pop()||'index.html';if(slow)await new Promise(resolve=>setTimeout(resolve,150));if(paths[name])return r.fulfill({path:paths[name]});return r.abort();});
  await page.goto('/test/confirmation/');
 }

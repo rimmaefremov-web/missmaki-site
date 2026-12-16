@@ -168,6 +168,10 @@ def main():
     if final!=[{'minutes':'120'}]:raise Failure('Post-migration check failed')
     admin.sql((ROOT/'scripts/maintenance/verify-preorders.sql').read_text(),True)
     print('Installed preorder guard verified for delivery and pickup on temporary data only')
+    if any(item['version']==14 for item in CFG['migrations']):
+        state=admin.sql("select (public.customer_order_state(null)->>'version') version, (public.customer_order_state(null)->'order'='null'::jsonb)::text empty, (not p.prosecdef and not has_function_privilege('anon',p.oid,'execute') and has_function_privilege('authenticated',p.oid,'execute'))::text restricted from pg_proc p where p.oid='public.customer_order_state(uuid)'::regprocedure")
+        if state!=[{'version':'14','empty':'true','restricted':'true'}]:raise Failure('Customer timing API verification failed')
+        print('Read-only customer timing API verified without reading customer records')
     print('Server policy verified; frontend deployment may proceed')
 if __name__=='__main__':
     try:main()

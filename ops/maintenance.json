@@ -9,6 +9,10 @@
     {
       "version": 13,
       "path": "supabase/migrations/013_preorder_lead_time.sql"
+    },
+    {
+      "version": 14,
+      "path": "supabase/migrations/014_customer_order_timing.sql"
     }
   ],
   "databaseId": "48a34245-9af9-4dd0-9260-c27e0fbf146d"

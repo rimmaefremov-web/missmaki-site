@@ -19,16 +19,17 @@ test('014 prepared RPC: RLS and explicit owner check, stable stored deadlines, n
   async function who(uid,role='authenticated'){await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[uid||'']);await db.exec('set role '+role);}
   for(const {id,fulfillment,timing} of rows){
    await who(a);const r=(await db.query('select public.customer_order_state($1) r',[id])).rows[0].r;
-   assert.equal(r.fulfillment,fulfillment);assert.equal(r.timing,timing);assert(r.server_now);assert.equal(Date.parse(r.accepted_at),Date.parse('2030-01-02T11:00:00Z'));
-   const expected=timing==='asap'?'2030-01-02T12:00:00Z':fulfillment==='pickup'?'2030-01-03T15:30:00Z':'2030-01-03T16:00:00Z';assert.equal(Date.parse(r.ready_at),Date.parse(expected));
-   assert(!JSON.stringify(r).includes('PRIVATE-'));assert(!('customer_id' in r));
-   assert.equal((await db.query('select public.customer_order_state($1) r',[id])).rows[0].r.ready_at,r.ready_at);
-   await who(b);assert.equal((await db.query('select public.customer_order_state($1) r',[id])).rows[0].r,null);
-   await who(staff);assert.equal((await db.query('select public.customer_order_state($1) r',[id])).rows[0].r,null);
+   assert.equal(r.version,14);assert(r.server_now);const state=r.order;
+   assert.equal(state.fulfillment,fulfillment);assert.equal(state.timing,timing);assert.equal(Date.parse(state.accepted_at),Date.parse('2030-01-02T11:00:00Z'));
+   const expected=timing==='asap'?'2030-01-02T12:00:00Z':fulfillment==='pickup'?'2030-01-03T15:30:00Z':'2030-01-03T16:00:00Z';assert.equal(Date.parse(state.ready_at),Date.parse(expected));
+   assert(!JSON.stringify(r).includes('PRIVATE-'));assert(!('customer_id' in state));
+   assert.equal((await db.query('select public.customer_order_state($1) r',[id])).rows[0].r.order.ready_at,state.ready_at);
+   await who(b);assert.equal((await db.query('select public.customer_order_state($1) r',[id])).rows[0].r.order,null);
+   await who(staff);assert.equal((await db.query('select public.customer_order_state($1) r',[id])).rows[0].r.order,null);
   }
   await who(null,'anon');await assert.rejects(db.query('select public.customer_order_state($1)',[request]),/permission denied/);
   await db.exec('reset role');assert.deepEqual((await db.query('select jsonb_agg(to_jsonb(o)) as r from public.orders o')).rows[0].r,snapshot);
   const row=rows[0];await db.query("select set_config('request.jwt.claim.sub',$1,false)",[staff]);await db.exec('set role authenticated');await db.query("select public.order_status($1,'completed',null,2)",[row.id]);await who(a);
-  const done=(await db.query('select public.customer_order_state($1) r',[row.id])).rows[0].r;assert.equal(done.status,'completed');assert.equal(done.pickup_number,1);assert.equal(done.ready_at,null);
+  const done=(await db.query('select public.customer_order_state($1) r',[row.id])).rows[0].r.order;assert.equal(done.status,'completed');assert.equal(done.pickup_number,1);assert.equal(done.ready_at,null);
  }finally{await db.close();}
 });

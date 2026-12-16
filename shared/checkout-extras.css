@@ -1,4 +1,4 @@
-/* Checkout-only additions; all prices and pictures come from the menu. */
+/* Checkout-only additions; prices come from the menu; approved photographs are dialog-only. */
 #mm-extras-dialog:not([open]){display:none}
 #mm-extras-dialog{box-sizing:border-box;width:min(720px,calc(100% - 24px));max-height:calc(100% - 32px);max-height:calc(100dvh - 32px);margin:auto;padding:0;border:1px solid #e8dfd5;border-radius:20px;background:#fff;color:#222;overflow:auto;overscroll-behavior:contain;z-index:1000}
 #mm-extras-dialog::backdrop{background:#0009}
@@ -9,7 +9,7 @@
 #mm-extras-dialog .extras-description{margin:0;font-size:15px;line-height:1.45}
 #mm-extras-list{padding:8px 20px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 #mm-extras-dialog .extras-item{display:grid;grid-template-columns:64px minmax(0,1fr);align-items:center;gap:8px;padding:10px;border:1px solid #e8e3dd;border-radius:14px}
-#mm-extras-dialog .extras-photo{width:64px;height:70px;object-fit:contain;border-radius:10px;background:#faf7f4}
+#mm-extras-dialog .extras-photo{width:64px;height:70px;object-fit:contain;border-radius:10px;background:#fff}
 #mm-extras-dialog .extras-name{margin:0;font-size:16px;line-height:1.3}
 #mm-extras-dialog .extras-portion{margin:3px 0 8px;font-size:13px;color:#555}
 #mm-extras-dialog .extras-counter{display:flex;align-items:center;justify-content:space-between;border-radius:10px;background:#181818;color:#fff;overflow:hidden}

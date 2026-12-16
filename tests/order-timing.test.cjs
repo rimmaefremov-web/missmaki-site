@@ -46,3 +46,10 @@ test('timing: server clock ignores device clock and uses monotonic elapsed time;
  assert.equal(clock.sample('not a timestamp'),false);
  assert.equal(describe(order,clock.now()).minutes,15);
 });
+test('timing: a mobile monotonic clock paused during sleep resumes from its server anchor',()=>{
+ let tick=100,wall=500000;const clock=createClock({monotonic:()=>tick,wall:()=>wall});clock.sample('2030-01-02T11:00:00Z');clock.pause();
+ wall+=45*60000;clock.resume();assert.equal(describe(order,clock.now()).minutes,15);
+ // An ordinary foreground device-clock change must not affect the timer.
+ wall+=10*86400000;assert.equal(describe(order,clock.now()).minutes,15);
+ clock.sample('2030-01-02T11:46:00Z');assert.equal(describe(order,clock.now()).minutes,14);
+});

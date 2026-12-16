@@ -35,12 +35,20 @@
    // Expiry is a customer-display state only. Delivery is never delivered by a timer.
    status:order.status});
  }
- function createClock({monotonic=()=>performance.now()}={}){
-  let base=null,anchor=0;
+ function createClock({monotonic=()=>performance.now(),wall=()=>Date.now()}={}){
+  let base=null,anchor=0,paused=null;
   return Object.freeze({sample(serverNow,started=monotonic(),received=monotonic()){
    const value=instant(serverNow);if(value===null||!Number.isFinite(started)||!Number.isFinite(received)||received<started||received-started>15000)return false;
-   base=value+(received-started)/2;anchor=received;return true;
-  },now(){return base===null?null:base+Math.max(0,monotonic()-anchor);}});
+   base=value+(received-started)/2;anchor=received;paused=null;return true;
+  },now(){return base===null?null:base+Math.max(0,monotonic()-anchor);},
+  pause(){if(base!==null&&!paused)paused={server:base+Math.max(0,monotonic()-anchor),tick:monotonic(),wall:wall()};},
+  resume(){
+   // Some mobile monotonic clocks stop during device sleep. Bridge that gap
+   // from the last server anchor, then the existing foreground poll resyncs it.
+   if(paused){const tick=monotonic(),elapsed=Math.max(0,tick-paused.tick),slept=wall()-paused.wall;
+    base=paused.server+Math.max(elapsed,slept>=0&&slept<=32*86400000?slept:0);anchor=tick;paused=null;
+   }
+  }});
  }
  return Object.freeze({describe,deadline,createClock});
 });

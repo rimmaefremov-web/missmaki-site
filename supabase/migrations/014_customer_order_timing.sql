@@ -4,6 +4,7 @@
 begin;
 create or replace function public.customer_order_state(p_request uuid) returns jsonb
 language sql stable security invoker set search_path='' as $$
+ select jsonb_build_object('version',14,'server_now',statement_timestamp(),'order',(
  select jsonb_build_object(
   'number',o.number,'status',o.status,'minutes',o.minutes,
   'fulfillment',o.fulfillment,'timing',o.timing,
@@ -13,11 +14,20 @@ language sql stable security invoker set search_path='' as $$
   'ready_at',case when o.status='accepted' then case
    when o.timing='preorder' then (o.requested_date+o.requested_time) at time zone 'Europe/Moscow'
    when o.minutes is not null then o.updated_at+make_interval(mins=>o.minutes)
-  end end,
-  'server_now',statement_timestamp())
+  end end)
  from public.orders o where o.customer_id=auth.uid() and o.request_id=p_request
+ ))
 $$;
 revoke all on function public.customer_order_state(uuid) from public,anon,authenticated;
 grant execute on function public.customer_order_state(uuid) to authenticated;
+do $$begin
+ if (select prosecdef from pg_proc where oid='public.customer_order_state(uuid)'::regprocedure)
+ or has_function_privilege('anon','public.customer_order_state(uuid)','execute')
+ or not has_function_privilege('authenticated','public.customer_order_state(uuid)','execute')
+ or public.customer_order_state(null)->>'version'<>'14'
+ or public.customer_order_state(null)->'order'<>'null'::jsonb then
+  raise exception '014: read-only timing selfChecks failed';
+ end if;
+end$$;
 notify pgrst,'reload schema';
 commit;
