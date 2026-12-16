@@ -13,7 +13,7 @@
   if(document.documentElement.dataset.mmOrderWaiting==='true'||document.getElementById('status')?.classList.contains('order-screen'))return false;
   if(document.querySelector('dialog[open],#send[data-mm-preparing],#mm-gift canvas')||document.getElementById('review-send')?.disabled)return false;
   if(document.activeElement?.matches('input,textarea,select'))return false;
-  for(const field of document.querySelectorAll('#order input,#order textarea,#order select,#review-form input,#review-form textarea,#review-form select')){
+  for(const field of document.querySelectorAll('#order input,#order textarea,#order select,#review-form input,#review-form textarea,#review-form select,#mm-gift textarea')){
    if(['checkbox','radio'].includes(field.type)){if(field.checked!==field.defaultChecked)return false;}
    else if(field.tagName==='SELECT'){if(field.value!==(field.querySelector('option[selected]')?.value??field.options[0]?.value??''))return false;}
    else if(field.value!==(field.defaultValue||''))return false;

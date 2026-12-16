@@ -1,0 +1,38 @@
+/* Only the optional photo-gift surface; menu and checkout styles stay untouched. */
+#mm-gift-banner{box-sizing:border-box;display:flex;align-items:stretch;width:100%;margin:16px 0;padding:0;overflow:hidden;border:1px solid #78563b;border-radius:14px;background:#301c12;color:#fff0dd;text-align:left;cursor:pointer;font:inherit;min-height:144px}
+#mm-gift-banner>img{display:block;width:34%;max-width:180px;object-fit:cover;object-position:center;height:auto;align-self:stretch}
+#mm-gift-banner .mm-gift-banner-copy{display:flex;flex:1;flex-direction:column;justify-content:center;gap:8px;padding:16px;min-width:0}
+#mm-gift-banner strong{font-size:clamp(18px,3.8vw,25px);line-height:1.15;font-weight:750;color:#fff0dd}
+#mm-gift-banner .mm-gift-banner-copy>span:not(.mm-gift-action){font-size:14px;line-height:1.4}
+#mm-gift-banner .mm-gift-action{align-self:flex-start;border-radius:20px;background:#f3cd9f;color:#28180e;padding:9px 14px;font-size:14px;font-weight:650;line-height:1.25}
+#mm-gift-banner:focus-visible,#mm-gift-dialog button:focus-visible{outline:3px solid #efb773;outline-offset:3px}
+#mm-gift-banner:disabled{opacity:.65;cursor:wait}
+#mm-gift-dialog{box-sizing:border-box;width:min(720px,calc(100% - 24px));max-height:calc(100dvh - 32px);max-height:calc(100vh - 32px);padding:30px;border:1px solid #876b53;border-radius:24px;background:radial-gradient(ellipse at 12% 0%,#50301a 0%,transparent 55%),linear-gradient(150deg,#1d120d,#382418);color:#fff0df;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;overscroll-behavior:contain;overflow:auto;box-shadow:0 24px 80px #0007}
+#mm-gift-dialog::backdrop{background:#000b;backdrop-filter:blur(4px)}
+#mm-gift-dialog .mm-gift-close{position:absolute;top:12px;right:12px;width:44px;height:44px;min-width:44px;padding:0;border:0;border-radius:50%;background:#ffffff12;color:#fff0df;font-size:34px;line-height:1;cursor:pointer}
+#mm-gift-dialog .mm-gift-eyebrow{text-align:center;letter-spacing:4px;font-size:12px;margin:0 36px 15px 0}
+#mm-gift-title{font:700 clamp(25px,5vw,36px)/1.15 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:#fff0df;margin:0 20px 24px 0;text-align:center}
+#mm-gift-dialog .mm-gift-intro{display:grid;grid-template-columns:42% 1fr;gap:24px;align-items:center;margin-bottom:20px}
+#mm-gift-dialog .mm-gift-intro>img{width:100%;height:auto;display:block;border-radius:4px}
+#mm-gift-dialog ul{list-style:none;padding:0;margin:0;display:grid;gap:18px;font-size:16px;line-height:1.45}
+#mm-gift-dialog li::before{content:'♡';display:block;font-size:24px;color:#edc69f;line-height:1.2;margin-bottom:4px}
+#mm-gift{border:0;padding:0;margin:0;min-width:0;box-sizing:border-box}
+#mm-gift button,#mm-gift textarea{box-sizing:border-box;font:inherit}
+#mm-gift button{cursor:pointer;min-height:44px;padding:10px 14px;border:1px solid #a68b70;border-radius:14px;color:#fff0df;background:#ffffff0b}
+#mm-gift button:disabled{opacity:.55;cursor:wait}
+#mm-gift .mm-gift-upload{display:block;width:100%;padding:18px;border:2px dashed #e8cdb2;border-radius:18px;font-weight:600;font-size:18px}
+#mm-gift .mm-gift-preview{display:flex;justify-content:center;margin-top:12px}
+#mm-gift .mm-gift-preview:empty{display:none}
+#mm-gift .mm-gift-preview+button{display:block;margin:10px auto 16px;font-size:14px}
+#mm-gift .mm-gift-preview:empty:not([aria-busy=true])+button{display:none}
+#mm-gift label{display:block;margin-top:16px;font-size:14px;color:#f0d7bf}
+#mm-gift textarea{display:block;resize:vertical;width:100%;min-height:72px;margin-top:7px;padding:12px;background:#ffffff0c;color:#fff0df;border:1px solid #a68b70;border-radius:14px;line-height:1.5;font-size:16px}
+#mm-gift textarea::placeholder{color:#d7c2ae;opacity:1}
+#mm-gift output{display:block;text-align:right;font-size:13px;margin-top:3px}
+#mm-gift [role=status]{font-size:14px;margin:8px 0;color:#ffdfb6}
+#mm-gift .mm-gift-apply{display:block;width:100%;padding:17px;border-radius:32px;background:linear-gradient(110deg,#edbe8d,#f9dfbe,#e7b786);color:#28180e;border:1px solid #ffe4c5;font-size:18px;font-weight:700}
+#mm-gift .mm-gift-remove{display:block;margin:12px auto 0}
+#mm-gift [hidden]{display:none!important}
+#mm-gift .mm-gift-free{text-align:center;font-size:13px;color:#f4d8bb;margin:12px 0}
+#mm-gift>p:last-child{line-height:1.5;color:#dec6ae}
+@media(max-width:480px){#mm-gift-dialog{padding:22px 18px;border-radius:20px}#mm-gift-title{margin-right:12px;margin-top:12px}#mm-gift-dialog .mm-gift-eyebrow{letter-spacing:2px;font-size:10px;margin-right:28px}#mm-gift-dialog .mm-gift-intro{gap:14px;grid-template-columns:40% 1fr}#mm-gift-dialog ul{font-size:13px;gap:12px}#mm-gift-dialog li::before{font-size:20px}#mm-gift-banner .mm-gift-banner-copy{padding:12px;gap:7px}#mm-gift-banner .mm-gift-banner-copy>span:not(.mm-gift-action){font-size:12px}#mm-gift-banner .mm-gift-action{font-size:12px;padding:9px 10px}}
