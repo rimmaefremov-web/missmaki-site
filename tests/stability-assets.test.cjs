@@ -6,7 +6,7 @@ test('menu photos are immutable local files; initial HTML contains no embedded p
  assert(Buffer.byteLength(html)<100000);assert(!html.includes('data:image/'));
  const photos=JSON.parse(html.match(/const approvedPhotos=(.*?);\n/)[1]);
  for(const name of Object.values(photos)){
-  assert(/^(?:\.\/)?assets\/menu\/[a-f0-9]{20}\.(webp|jpg|png)$/.test(name));assert(manifest.includes(name));
+  assert(/^(?:\.\/)?assets\/menu\/[a-f0-9]{20}\.(webp|jpg|png)$/.test(name));assert(manifest.includes(name.replace(/^\.\//,'')));
   assert(name.includes(crypto.createHash('sha256').update(fs.readFileSync(name)).digest('hex').slice(0,20)));
  }
  assert(html.includes('loading="lazy"'));assert(html.includes('shared/cart-state.js?v=stability1'));
