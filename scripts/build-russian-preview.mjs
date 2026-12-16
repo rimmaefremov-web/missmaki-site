@@ -25,6 +25,8 @@ try{
  }
  mkdirSync(join(temp,'test'));copyFileSync(join(root,'test/index.html'),join(temp,'test/index.html'));
  mkdirSync(join(temp,'test/photo'));copyFileSync(join(root,'preview-tools/photo.html'),join(temp,'test/photo/index.html'));copyFileSync(join(root,'preview-tools/photo.js'),join(temp,'test/photo/demo.js'));
+ mkdirSync(join(temp,'test/confirmation'));
+ for(const [source,target] of [['preview-tools/confirmation.html','index.html'],['preview-tools/confirmation.css','confirmation.css'],['preview-tools/confirmation.js','demo.js'],['shared/order-timing.js','order-timing.js'],['shared/order-confirmation.js','order-confirmation.js']])copyFileSync(join(root,source),join(temp,'test/confirmation',target));
  mkdirSync(join(temp,'scripts'));for(const name of ['enable-kitchen.mjs','kitchen-config.mjs'])copyFileSync(join(root,'scripts',name),join(temp,'scripts',name));
  execFileSync(process.execPath,['scripts/enable-kitchen.mjs',setup?'':url,setup?'':key,setup?'--preview-setup':'--preview'],{cwd:temp,stdio:'pipe'});
  {const file=join(temp,'shared/config.js');let text=readFileSync(file,'utf8');if(!text.includes('"deploymentMode":"test"'))throw Error('Ожидалась тестовая конфигурация');text=text.replace('"deploymentMode":"test"','"deploymentMode":"test","guestMode":'+JSON.stringify(databaseGuest?'database-token':'supabase-anonymous'));writeFileSync(file,text);}
