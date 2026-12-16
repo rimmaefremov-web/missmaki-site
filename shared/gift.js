@@ -67,7 +67,7 @@
   offerDiscard();
   let cap;try{cap=await MM.rpc('gift_capabilities');}catch(e){return;}if(cap?.enabled!==true)return;enabled=true;
   let autoPhoto=false;try{autoPhoto=(await MM.rpc('print_features')).autoPhoto===true;}catch(e){}
-  const css=document.createElement('link');css.rel='stylesheet';css.href='shared/gift.css?v=gift-banner1';document.head.append(css);
+  const css=document.createElement('link');css.rel='stylesheet';css.href='shared/gift.css?v=gift-satin1';document.head.append(css);
   banner=document.createElement('button');banner.type='button';banner.id='mm-gift-banner';banner.setAttribute('aria-haspopup','dialog');banner.setAttribute('aria-controls','mm-gift-dialog');
   banner.innerHTML='<img src="assets/gift-promo/banner-cacc98a0b700.webp" alt="Пример подарочной фотографии с собачкой" width="360" height="329" loading="lazy" decoding="async"><span class="mm-gift-banner-copy"><strong>Ваше фото — бесплатно!</strong><span>Добавьте частичку тепла к заказу ♡</span><span class="mm-gift-action">Добавить фотографию</span></span>';
   dialog=document.createElement('dialog');dialog.id='mm-gift-dialog';dialog.setAttribute('aria-labelledby','mm-gift-title');
