@@ -1,7 +1,7 @@
 const {test,expect}=require('@playwright/test');
-async function setup(page){
+async function setup(page,slow=false){
  const paths={'index.html':'preview-tools/confirmation.html','demo.js':'preview-tools/confirmation.js','confirmation.css':'preview-tools/confirmation.css','order-timing.js':'shared/order-timing.js','order-confirmation.js':'shared/order-confirmation.js'};
- await page.route('**/test/confirmation/**',r=>{const name=new URL(r.request().url()).pathname.split('/').pop()||'index.html';if(paths[name])return r.fulfill({path:paths[name]});return r.abort();});
+ await page.route('**/test/confirmation/**',async r=>{const name=new URL(r.request().url()).pathname.split('/').pop()||'index.html';if(slow)await new Promise(resolve=>setTimeout(resolve,150));if(paths[name])return r.fulfill({path:paths[name]});return r.abort();});
  await page.goto('/test/confirmation/');
 }
 test('confirmation draft: pickup timer, early completion, expiry, date and reload use persisted fixture only',async({page})=>{
@@ -23,7 +23,7 @@ test('confirmation draft: delivery expiry never claims delivery; no pickup detai
  await page.locator('#scenario').selectOption('preorder-delivery');await expect(box).toContainText('18:30');await expect(box).not.toContainText('Самовывоз');expect(external).toEqual([]);expect(writes).toEqual([]);
 });
 test('confirmation draft: delayed local assets, offline elapsed time and return to browser preserve the deadline',async({page,context})=>{
- await page.clock.install();await page.route('**/test/confirmation/*.js',async r=>{await new Promise(resolve=>setTimeout(resolve,150));await r.fallback();});await setup(page);
+ await page.clock.install();await setup(page,true);
  const box=page.locator('#confirmation'),title=box.locator('.mm-confirmation-estimate h2');await expect(box.locator('.mm-confirmation-minutes')).toHaveText('60');const due=await title.textContent();
  await context.setOffline(true);await page.clock.fastForward(30*60000);await expect(box.locator('.mm-confirmation-minutes')).toHaveText('30');await expect(title).toHaveText(due);
  await page.clock.fastForward(30*60000+1000);await expect(box).toContainText('ВАШ ЗАКАЗ ГОТОВ!');await expect(page.locator('#status-note')).toContainText('accepted');
