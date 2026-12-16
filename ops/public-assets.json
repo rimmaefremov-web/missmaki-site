@@ -81,6 +81,7 @@
   "shared/compat.js",
   "shared/config.js",
   "shared/customer.js",
+  "shared/freshness.js",
   "shared/gift.js",
   "shared/guest-pow-worker.mjs",
   "shared/order-history.js",
