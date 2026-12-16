@@ -146,6 +146,7 @@
      if(state?.version===14&&Object.prototype.hasOwnProperty.call(state,'order')){
       this.orderClock??=MMOrderTiming.createClock();
       if(!this.orderClock.sample(state.server_now,started,performance.now()))throw Error('Не удалось сверить время с кухней. Проверяем соединение.');
+      if(document.hidden)this.orderClock.pause();
       this._orderTiming=true;return state.order?{...state.order,server_now:state.server_now}:null;
      }
      if(this._orderTiming)throw Error('Не удалось получить подтверждение кухни. Проверяем соединение.');

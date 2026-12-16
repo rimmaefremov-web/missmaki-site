@@ -39,7 +39,8 @@
   let base=null,anchor=0,paused=null;
   return Object.freeze({sample(serverNow,started=monotonic(),received=monotonic()){
    const value=instant(serverNow);if(value===null||!Number.isFinite(started)||!Number.isFinite(received)||received<started||received-started>15000)return false;
-   base=value+(received-started)/2;anchor=received;paused=null;return true;
+   base=value+(received-started)/2;anchor=received;
+   if(paused)paused={server:base,tick:received,wall:wall()};return true;
   },now(){return base===null?null:base+Math.max(0,monotonic()-anchor);},
   pause(){if(base!==null&&!paused)paused={server:base+Math.max(0,monotonic()-anchor),tick:monotonic(),wall:wall()};},
   resume(){

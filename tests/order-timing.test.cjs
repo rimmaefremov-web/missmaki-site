@@ -52,4 +52,5 @@ test('timing: a mobile monotonic clock paused during sleep resumes from its serv
  // An ordinary foreground device-clock change must not affect the timer.
  wall+=10*86400000;assert.equal(describe(order,clock.now()).minutes,15);
  clock.sample('2030-01-02T11:46:00Z');assert.equal(describe(order,clock.now()).minutes,14);
+ clock.pause();clock.sample('2030-01-02T11:47:00Z');wall+=5*60000;clock.resume();assert.equal(describe(order,clock.now()).minutes,8);
 });
