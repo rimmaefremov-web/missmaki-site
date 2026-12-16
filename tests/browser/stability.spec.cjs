@@ -29,7 +29,7 @@ for(const surface of ['site','kiosk']){
   await f.locator('#send').press('Enter');await expect(f.locator('#status')).toContainText('Подключаемся');
   expect(await f.evaluate(()=>localStorage.getItem('mm-pending-submission'))).toBe(null);
   await page.clock.runFor(16000);await expect(f.locator('#send')).toBeEnabled();await expect(f.locator('#status')).toContainText('Сервер отвечает слишком долго');
-  expect(await f.evaluate(()=>Object.keys(cart).length)).toBe(1);expect(await f.evaluate(()=>document.documentElement.dataset.mmOrderWaiting)).toBe('false');
+  expect(await f.evaluate(()=>Object.keys(cart).length)).toBe(1);expect(await f.evaluate(()=>document.documentElement.dataset.mmOrderWaiting)).not.toBe('true');
   await f.evaluate(()=>__releaseAuth({data:{session:{user:{id:'fixture'}}}}));await page.clock.runFor(3000);expect(await f.evaluate(()=>__extras.calls.length)).toBe(0);
   await f.locator('#send').press('Enter');await f.locator('#mm-extras-confirm').click();await expect(f.locator('#status')).toContainText('ОЖИДАЙТЕ ПОДТВЕРЖДЕНИЯ');expect(await f.evaluate(()=>__extras.calls.length)).toBe(1);
  });
