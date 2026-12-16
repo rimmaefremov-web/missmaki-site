@@ -40,7 +40,7 @@ async function loadMenu() {
   frame = nextFrame;
   try {
     const [response, checkout] = await Promise.all([
-      fetch(menuUrl, { mode: 'same-origin' }),
+      fetch(menuUrl, { mode: 'same-origin', cache: 'no-cache' }),
       fetch(new URL('kiosk/checkout.js?v=2', menuUrl), { mode: 'same-origin' }),
     ]);
     if (!response.ok || !checkout.ok) throw new Error('Menu unavailable');
@@ -101,7 +101,7 @@ function canReturnToSplash() {
   // The live menu renders quantity buttons only for products in the cart.
   // Require the existing empty-cart markup before replacing the menu frame.
   return Boolean(cart?.querySelectorAll('.line').length === 1 && send &&
-    send.textContent.trim() !== 'Отправляем...' && !cart.querySelector('button'));
+    !send.hasAttribute('data-mm-preparing') && send.textContent.trim() !== 'Отправляем...' && !cart.querySelector('button'));
 }
 
 function resetTimer() {
