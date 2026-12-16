@@ -2,14 +2,51 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),vm=requir
 function load(client,extra={}){
  let options;
  const window={MISSMAKI_CONFIG:{enabled:true,supabaseUrl:'https://fixture-only.supabase.co',publishableKey:'TEST_FIXTURE_ONLY'}};
- const context={window,location:{pathname:'/'},supabase:{createClient(_url,_key,opts){options=opts;return client;}},setTimeout,clearTimeout,setInterval,clearInterval,AbortController,fetch,Date,...extra};
- window.supabase=context.supabase;
- vm.createContext(context);vm.runInContext(fs.readFileSync('shared/compat.js','utf8'),context);vm.runInContext(fs.readFileSync('shared/api.js','utf8'),context);return {api:window.MM,options:()=>options};
+ const context={window,location:{pathname:'/'},supabase:{createClient(_url,_key,opts){options=opts;return client;}},setTimeout,clearTimeout,setInterval,clearInterval,AbortController,fetch,Response,Date,...extra};
+ context.window.supabase=context.supabase;
+ vm.createContext(context);vm.runInContext(fs.readFileSync('shared/compat.js','utf8'),context);vm.runInContext(fs.readFileSync('shared/api.js','utf8'),context);return {api:context.window.MM,options:()=>options};
 }
 test('simultaneous first actions share one anonymous sign-in',async()=>{
  let signins=0,release;const gate=new Promise(resolve=>release=resolve);
  const client={auth:{getSession:async()=>({data:{session:null}}),signInAnonymously:async()=>{signins++;await gate;return {data:{}};}}};
  const {api}=load(client);const a=api.customer(),b=api.customer();await new Promise(resolve=>setImmediate(resolve));assert.equal(signins,1);release();assert.equal(await a,client);assert.equal(await b,client);
+});
+
+test('deadline covers a stalled response body, not only headers; a later request can succeed',async()=>{
+ let first=true;
+ const {api,options}=load({}, {setTimeout(fn,ms){return setTimeout(fn,ms===15000?20:ms);},fetch:async(_url,{signal})=>{
+  if(!first)return new Response('{"ok":true}',{headers:{'content-type':'application/json'}});
+  first=false;return {status:200,headers:{},arrayBuffer(){return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(Error('body aborted')),{once:true}));}};
+ }});
+ api.client();await assert.rejects(options().global.fetch('https://fixture.invalid'),/body aborted/);
+ assert.deepEqual(await (await options().global.fetch('https://fixture.invalid')).json(),{ok:true});
+});
+
+test('a late session response cannot continue a timed out checkout authentication',async()=>{
+ let release,signins=0;
+ const {api}=load({auth:{getSession:()=>new Promise(resolve=>release=resolve),signInAnonymously:async()=>{signins++;return {};}}},{setTimeout(fn,ms){return setTimeout(fn,ms===15000?20:ms);}});
+ await assert.rejects(api.customer(),/Сервер отвечает слишком долго/);release({data:{session:null}});await new Promise(r=>setImmediate(r));assert.equal(signins,0);assert.equal(api._signing,null);
+});
+
+test('kiosk uses memory-only sessions and can rotate only its own customer identity',async()=>{
+ let clients=0,stopped=0;const options=[];
+ const window={MISSMAKI_KIOSK:true,MISSMAKI_CONFIG:{enabled:true,supabaseUrl:'https://fixture.invalid',publishableKey:'FIXTURE_ONLY'}};
+ const {api}=load({}, {window,supabase:{createClient(_u,_k,opts){clients++;options.push(opts);return {auth:{stopAutoRefresh(){stopped++;}}};}}});
+ const old=api.client();assert.equal(options[0].auth.persistSession,false);api.resetKioskCustomer();assert.notEqual(api.client(),old);assert.equal(clients,2);assert.equal(stopped,1);
+ const normal=load({}).api;assert.throws(()=>normal.resetKioskCustomer(),/только киоску/);
+});
+
+test('technical diagnostics accept only fixed codes and never arbitrary error text',()=>{
+ const map=new Map(),storage={getItem:k=>map.get(k)||null,setItem:(k,v)=>map.set(k,v)};
+ const {api}=load({}, {localStorage:storage});assert(api);
+ // The logger is exposed on the window, not the database API.
+ const window={MISSMAKI_CONFIG:{enabled:false}};load({}, {window,localStorage:storage});
+ window.MMTechnical.record('SECRET /customer?phone=0000000000');assert.equal(map.size,0);
+ window.MMTechnical.record('network_failed');window.MMTechnical.record('network_failed');
+ const rows=JSON.parse(map.get('mm-technical-v1'));assert.equal(rows.length,1);assert.deepEqual(Object.keys(rows[0]).sort(),['at','code','revision']);
+ const kiosk={MISSMAKI_KIOSK:true,parent:{localStorage:storage},MISSMAKI_CONFIG:{enabled:false}};
+ load({}, {window:kiosk,localStorage:{getItem(){throw Error('Ephemeral customer store is separate');}}});
+ kiosk.MMTechnical.record('menu_failed');assert.equal(JSON.parse(map.get('mm-technical-v1')).at(-1).code,'menu_failed');
 });
 test('hung API requests time out and external cancellation is forwarded',async()=>{
  const timers=new Map();let seq=0;

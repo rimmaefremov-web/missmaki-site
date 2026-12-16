@@ -33,6 +33,7 @@ for(const surface of ['site','kiosk']){
   const first=await f.evaluate(()=>__extras.calls[0]);expect(first.p.extrasConfirmation).toMatchObject({shown:true,confirmed:true});expect(first.p.extrasConfirmation.missing.map(x=>x.name).sort()).toEqual(['Соевый соус','Имбирь','Палочки'].sort());expect(first.p.comment).toContain('Не добавлены: Имбирь, Соевый соус, Палочки.');
   await f.locator('#send').press('Enter');await expect.poll(()=>f.evaluate(()=>__extras.calls.length)).toBe(2);expect(await f.evaluate(()=>__extras.calls[1])).toEqual(first);await expect(dialog(f)).not.toBeVisible();
   await f.evaluate(()=>{__extras.fail=false;});await f.locator('#send').press('Enter');await expect(f.locator('#status')).toContainText('ОЖИДАЙТЕ ПОДТВЕРЖДЕНИЯ');expect(await f.evaluate(()=>__extras.calls[2])).toEqual(first);
+  if(surface==='kiosk'){await f.evaluate(()=>{__extras.last.status='accepted';__extras.last.minutes=15;document.dispatchEvent(new Event('visibilitychange'));});await expect(f.locator('#status')).toContainText('ВАШ ЗАКАЗ ПРИНЯТ');}
   await fill(f);await f.locator('#send').press('Enter');await expect(dialog(f)).toBeVisible();expect(await f.evaluate(()=>__extras.calls.length)).toBe(3);
  });
 

@@ -36,11 +36,31 @@
  try{if(!window.MISSMAKI_KIOSK&&window.parent!==window&&/\/kiosk\.html$/.test(window.parent.location.pathname))Object.defineProperty(window,'MISSMAKI_KIOSK',{value:true});}catch(e){}
  const c=window.MISSMAKI_CONFIG;
  let client;
+ // Local, bounded diagnostic codes only. Never store messages, URLs, payloads or identities.
+ const technicalCodes=new Set(['network_timeout','network_failed','session_timeout','checkout_failed','menu_failed','javascript_failed','photo_timeout']);
+ window.MMTechnical={record(code){if(!technicalCodes.has(code))return;try{const storage=window.MISSMAKI_KIOSK&&window.parent&&window.parent!==window?window.parent.localStorage:localStorage;const key='mm-technical-v1';let rows=JSON.parse(storage.getItem(key)||'[]');if(!Array.isArray(rows))rows=[];rows=rows.filter(r=>technicalCodes.has(r.code)&&Number.isFinite(r.at)&&Date.now()-r.at<7*86400000).slice(-49).map(({code,at})=>({code,at,revision:'stability1'}));const previous=rows[rows.length-1];if(previous?.code===code&&Date.now()-previous.at<30000)return;rows.push({code,at:Date.now(),revision:'stability1'});storage.setItem(key,JSON.stringify(rows));}catch(e){}}};
+ const failedImages=new Set();
+ window.addEventListener?.('error',event=>{
+  if(event.target?.tagName==='IMG'){
+   // Only retry our immutable menu photographs; never touch customer photos.
+   const src=event.target.getAttribute('src');
+   if(/^(?:\.\/)?assets\/menu\/[a-f0-9]{20}\.(webp|png|jpg)$/.test(src||'')){for(const old of failedImages)if(!old.isConnected)failedImages.delete(old);if(failedImages.size>=100)failedImages.delete(failedImages.values().next().value);failedImages.add(event.target);window.MMTechnical.record('menu_failed');}
+  }else if(event.target===window)window.MMTechnical.record('javascript_failed');
+ },true);
+ window.addEventListener?.('online',()=>{for(const image of failedImages){if(image.isConnected)image.src=image.getAttribute('src');}failedImages.clear();});
+ function bounded(task,ms,code){
+  let timer;return Promise.race([Promise.resolve(task),new Promise((_,reject)=>{timer=setTimeout(()=>{window.MMTechnical.record(code);reject(Error('Сервер отвечает слишком долго. Проверьте интернет и повторите с той же корзиной — дубликат не создастся.'));},ms);})]).finally(()=>clearTimeout(timer));
+ }
  async function timedFetch(url,init={}){
   const controller=new AbortController();const abort=()=>controller.abort();
   if(init.signal?.aborted)abort();else init.signal?.addEventListener('abort',abort,{once:true});
   const timer=setTimeout(abort,15000);
-  try{return await fetch(url,{...init,signal:controller.signal});}
+  try{
+   const response=await fetch(url,{...init,signal:controller.signal});
+   // fetch resolves at headers. Keep the deadline until the entire JSON/body arrives.
+   const body=await response.arrayBuffer();
+   return new Response([101,204,205,304].includes(response.status)?null:body,{status:response.status,statusText:response.statusText,headers:response.headers});
+  }catch(e){window.MMTechnical.record(controller.signal.aborted?'network_timeout':'network_failed');throw e;}
   finally{clearTimeout(timer);init.signal?.removeEventListener('abort',abort);}
  }
  if(c?.enabled&&c.deploymentMode==='test'){document.addEventListener('DOMContentLoaded',()=>{const note=document.createElement('p');note.id='mm-test-banner';note.textContent='ТЕСТОВАЯ ВЕРСИЯ. Только вымышленные данные. Рабочий сайт не переключён.';note.style.cssText='background:#fff1b8;color:#382700;padding:12px;margin:0;font:16px/1.5 system-ui;text-align:center';document.body.prepend(note);});}
@@ -50,7 +70,13 @@
    if(!c?.enabled||!/^https:\/\/[a-z0-9.-]+$/.test(c.supabaseUrl)||!c.publishableKey)throw Error('Система кухни ещё не подключена');
    if(c.deploymentProfile==='ru'&&(/(^|\.)supabase\.co$/i.test(new URL(c.supabaseUrl).hostname)||c.captchaSiteKey))throw Error('Российский профиль: зарубежное облако и Cloudflare CAPTCHA не подключаются');
    if(!window.supabase)throw Error('Не удалось загрузить систему. Проверьте интернет');
-   return client??=supabase.createClient(c.supabaseUrl,c.publishableKey,{global:{fetch:timedFetch},auth:{detectSessionInUrl:false,...(this.databaseGuest()?{persistSession:false,autoRefreshToken:false,storageKey:'mm-capability-sdk'}:{persistSession:true,autoRefreshToken:true,storageKey:location.pathname.startsWith('/kitchen')?'mm-staff':'mm-customer'})}});
+   return client??=supabase.createClient(c.supabaseUrl,c.publishableKey,{global:{fetch:timedFetch},auth:{detectSessionInUrl:false,...(this.databaseGuest()?{persistSession:false,autoRefreshToken:false,storageKey:'mm-capability-sdk'}:{persistSession:!window.MISSMAKI_KIOSK,autoRefreshToken:true,storageKey:location.pathname.startsWith('/kitchen')?'mm-staff':'mm-customer'})}});
+  },
+  resetKioskCustomer(){
+   if(!window.MISSMAKI_KIOSK||this.databaseGuest()||location.pathname.startsWith('/kitchen'))throw Error('Смена сессии доступна только киоску');
+   // Only after the previous customer's kitchen reply. No auth admin privileges,
+   // no untrusted kiosk exemption in SQL, and no reuse of another buyer's session.
+   client?.auth.stopAutoRefresh?.();client=null;this._signing=null;
   },
   async captcha(){
    if(c.deploymentProfile==='ru'){if(c.captchaSiteKey)throw Error('Для российского профиля настройте защиту на российском сервере');return undefined;}
@@ -64,7 +90,7 @@
     widget=turnstile.render(target,{sitekey:c.captchaSiteKey,callback:token=>finish(null,token),'error-callback':()=>finish(Error('Не удалось пройти проверку')),'expired-callback':()=>finish(Error('Проверка истекла. Повторите попытку'))});
    });
   },
-  async customer(){if(this._signing)return this._signing;this._signing=(async()=>{const s=this.client();if(this.databaseGuest()){if(navigator.locks)await navigator.locks.request('mm-guest-session',()=>this.ensureGuest());else await this.ensureGuest();return s;}const {data,error}=await s.auth.getSession();if(error)throw error;if(!data.session){const r=await this.signInAnonymous(s);if(r.error){if((r.error.code==='anonymous_provider_disabled'||/anonymous sign-ins are disabled/i.test(r.error.message||'')))throw Error('Приём тестовых заказов пока недоступен: в базе отключён анонимный вход покупателей. Заказ не отправлен.');throw r.error;}}return s;})();try{return await this._signing;}finally{this._signing=null;}},
+  async customer(){if(this._signing)return this._signing;this._signing=bounded((async()=>{const s=this.client();if(this.databaseGuest()){if(navigator.locks)await navigator.locks.request('mm-guest-session',()=>this.ensureGuest());else await this.ensureGuest();return s;}const {data,error}=await bounded(s.auth.getSession(),15000,'session_timeout');if(error)throw error;if(!data.session){const r=await this.signInAnonymous(s);if(r.error){if((r.error.code==='anonymous_provider_disabled'||/anonymous sign-ins are disabled/i.test(r.error.message||'')))throw Error('Приём тестовых заказов пока недоступен: в базе отключён анонимный вход покупателей. Заказ не отправлен.');throw r.error;}}return s;})(),120000,'session_timeout');try{return await this._signing;}finally{this._signing=null;}},
   async signInAnonymous(s){
    const r=typeof s.rpc==='function'?await s.rpc('auth_signup_challenge',{}):{data:null,error:{code:'PGRST202'}};
    if(r.error&&r.error.code!=='PGRST202')throw Error('Не удалось проверить вход. Попробуйте позже.');
@@ -107,7 +133,7 @@
    if(this.guestRecord()?.token!==record.token)throw Error('Сессия обновилась в другой вкладке. Повторите отправку');
    this.storeGuest({token:record.token,expiresAt:result.expiresAt});
   },
-  async hasCustomer(){if(this.databaseGuest())return !!this.guestRecord();const {data,error}=await this.client().auth.getSession();if(error)throw error;return !!data.session;},
+  async hasCustomer(){if(this.databaseGuest())return !!this.guestRecord();const {data,error}=await bounded(this.client().auth.getSession(),15000,'session_timeout');if(error)throw error;return !!data.session;},
   async order(request){
    await this.customer();
    if(this.databaseGuest())return this.rawRpc('guest_order',{p_token:this.guestRecord().token,p_request:request});
@@ -147,12 +173,13 @@
    }
    return this.rawRpc(name,args);
   },
-  subscribe(refresh,health){
+  subscribe(refresh,health,{interval=3000,realtime=true,tables=['orders','reviews']}={}){
    let running=false,stopped=false,last=Date.now();
    const tick=async()=>{if(running||stopped)return;running=true;try{await refresh();last=Date.now();health?.(true);}catch(e){health?.(false,e);}finally{running=false;}};
-   const ch=this.databaseGuest()?null:this.client().channel('mm-'+MMCompat.uuid()).on('postgres_changes',{event:'*',schema:'public',table:'orders'},tick).on('postgres_changes',{event:'*',schema:'public',table:'reviews'},tick).subscribe(state=>{if(state==='SUBSCRIBED')tick();});
-   const timer=setInterval(()=>{if(Date.now()-last>15000)health?.(false,Error('Давно нет ответа сервера'));tick();},3000);const online=()=>tick();const visible=()=>{if(!document.hidden)tick();};window.addEventListener('online',online);document.addEventListener('visibilitychange',visible);tick();
-   return ()=>{stopped=true;clearInterval(timer);if(ch)this.client().removeChannel(ch);window.removeEventListener('online',online);document.removeEventListener('visibilitychange',visible);};
+   const sdk=this.databaseGuest()||!realtime?null:this.client();let ch=sdk?.channel('mm-'+MMCompat.uuid());
+   if(ch){for(const table of tables)ch=ch.on('postgres_changes',{event:'*',schema:'public',table},tick);ch=ch.subscribe(state=>{if(state==='SUBSCRIBED')tick();});}
+   const timer=setInterval(()=>{if(Date.now()-last>Math.max(15000,interval*2))health?.(false,Error('Давно нет ответа сервера'));tick();},interval);const online=()=>tick();const visible=()=>{if(!document.hidden)tick();};window.addEventListener('online',online);document.addEventListener('visibilitychange',visible);tick();
+   return ()=>{stopped=true;clearInterval(timer);if(ch)sdk.removeChannel(ch);window.removeEventListener('online',online);document.removeEventListener('visibilitychange',visible);};
   }
  };
 })();

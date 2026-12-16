@@ -71,11 +71,14 @@ for(const surface of ['site','kiosk']){
  });
 
  test(`menu counters: ${surface} rapid initial taps cannot add many; deliberate plus remains immediate`,async({page})=>{
+  // Measure the intended tap spacing, not CPU scheduling delays from parallel
+  // browser/SQL tests. Leave real browser timers and splash transitions intact.
+  await page.addInitScript(()=>{window.__menuTapClock=0;Object.defineProperty(performance,'now',{configurable:true,value:()=>window.__menuTapClock});});
   const ui=await open(page,surface),first=control(ui);
   // Tap the right edge, where the replacement + will appear on the next tap.
   await first.locator('.add').dblclick({position:{x:140,y:24},delay:60});await expect(quantity(ui)).toHaveText('1');
   await first.locator('.add').evaluate(button=>{for(let i=0;i<20;i++)button.click();});await expect(quantity(ui)).toHaveText('1');
-  await page.waitForTimeout(470);
+  await ui.locator('body').evaluate(()=>{window.__menuTapClock+=470;});
   await step(ui,1).click();await step(ui,1).click();await step(ui,1).click();await expect(quantity(ui)).toHaveText('4');
   await ui.locator('body').evaluate(()=>{change('1:0',-4);});
   // A normal center Add followed immediately by a deliberate + is never throttled.

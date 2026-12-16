@@ -5,10 +5,12 @@ const {test:base,expect}=require('@playwright/test');
 const test=base.extend({context:async({context},use)=>{
  await context.addInitScript(()=>{
   document.addEventListener('DOMContentLoaded',()=>{
-   new MutationObserver(()=>{
+   const chooseExtras=()=>{
     const dialog=document.getElementById('mm-extras-dialog');
     if(dialog?.open){const button=dialog.querySelector('#mm-extras-confirm');if(button?.textContent && !button.disabled)button.click();}
-   }).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open']});
+   };
+   new MutationObserver(chooseExtras).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open']});
+   chooseExtras(); // A fast, cached kiosk can open the dialog before DOMContentLoaded.
   },{once:true});
  });
  await use(context);

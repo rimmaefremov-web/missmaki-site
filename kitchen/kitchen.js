@@ -20,7 +20,10 @@
   try{
    const s=MM.client();const staff=await MM.rpc('is_staff');if(!staff){authorized=false;orders=[];reviews=[];alarm.setPending([]);$('cards').replaceChildren();$('workspace').hidden=true;$('login').hidden=false;throw Error('Нет прав сотрудника. Обратитесь к владельцу');}
    async function pages(make,n){const data=[];for(let start=0;start<n;start+=500){const part=await make().range(start,Math.min(start+499,n-1));if(part.error)return part;data.push(...part.data);if(part.data.length<Math.min(500,n-start))break;}return {data,error:null};}
-   const [o,r]=await Promise.all([pages(()=>{let q=s.from('orders').select('*').order('created_at',{ascending:false}).order('id');if(['accepted','rejected'].includes(tab))q=q.eq('status',tab);if(finalFeatures&&tab!=='history')q=q.eq('is_test',false);return q;},tab==='new'?100:limit),pages(()=>s.from('reviews').select('id,name,rating,body,created_at,status,version'+(finalFeatures?',is_test':'')).order('created_at',{ascending:false}).order('id'),tab==='reviews'?limit:100)]);
+   const [o,r]=await Promise.all([
+    ['new','reviews'].includes(tab)?{data:[],error:null}:pages(()=>{let q=s.from('orders').select('*').order('created_at',{ascending:false}).order('id');if(['accepted','rejected'].includes(tab))q=q.eq('status',tab);if(finalFeatures&&tab!=='history')q=q.eq('is_test',false);return q;},limit),
+    tab==='reviews'?pages(()=>s.from('reviews').select('id,name,rating,body,created_at,status,version'+(finalFeatures?',is_test':'')).order('created_at',{ascending:false}).order('id'),limit):{data:reviews,error:null}
+   ]);
    if(o.error)throw o.error;if(r.error)throw r.error;
    // Always query new orders separately: old unconfirmed orders must not disappear behind history.
    const fresh={data:[]};let offset=0;while(true){let query=s.from('orders').select('*').eq('status','new');if(finalFeatures)query=query.eq('is_test',false);const part=await query.order('created_at').order('id').range(offset,offset+499);if(part.error)throw part.error;fresh.data.push(...part.data);if(part.data.length<500)break;offset+=500;}

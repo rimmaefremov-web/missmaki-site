@@ -2,10 +2,21 @@
 (()=>{
  'use strict';
  if(window.MISSMAKI_KIOSK)return;
- let photo=null,working=false,pending=null,field,preview,message,status,enabled=false,replacement=null,cancelButton;
+ let photo=null,working=false,pending=null,field,preview,message,status,upload,enabled=false,replacement=null,cancelButton,generation=0,cancelImage;
  try{const id=sessionStorage.getItem('mm-gift-replacement');if(/^[a-f0-9-]{36}$/.test(id||''))replacement=id;}catch(e){}
  const MAX_FILE=12*1024*1024,MAX_PIXELS=40000000;
- const load=name=>new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='shared/vendor/'+name;s.onload=resolve;s.onerror=()=>reject(Error('Не удалось загрузить обработчик фото. Попробуйте JPG или PNG'));document.head.append(s);});
+ const load=name=>new Promise((resolve,reject)=>{const s=document.createElement('script');const finish=error=>{clearTimeout(timer);s.onload=s.onerror=null;if(error){s.remove();reject(error);}else resolve();};const timer=setTimeout(()=>finish(Error('Не удалось загрузить обработчик фото. Попробуйте JPG или PNG')),20000);s.src='shared/vendor/'+name;s.onload=()=>finish();s.onerror=()=>finish(Error('Не удалось загрузить обработчик фото. Попробуйте JPG или PNG'));document.head.append(s);});
+ function cancelProcessing(){generation++;cancelImage?.();cancelImage=null;working=false;if(upload)upload.disabled=false;}
+ function preparedImage(file){
+  return new Promise((resolve,reject)=>{
+   let settled=false;
+   const cancel=()=>finish(Error('Обработка фотографии отменена'));
+   const finish=(error,img)=>{if(settled){img?.close?.();return;}settled=true;clearTimeout(timer);if(cancelImage===cancel)cancelImage=null;error?reject(error):resolve(img);};
+   const timer=setTimeout(()=>{window.MMTechnical?.record('photo_timeout');finish(Error('Обработка фотографии заняла слишком долго. Выберите JPG или PNG либо удалите фото, чтобы отправить заказ без него.'));},45000);
+   cancelImage=cancel;
+   image(file).then(img=>finish(null,img),error=>finish(error));
+  });
+ }
  async function image(file){
   if(file.size>MAX_FILE)throw Error('Файл слишком большой. Выберите фото до 12 МБ');
   const head=new Uint8Array(await file.slice(0,32).arrayBuffer());
@@ -31,7 +42,7 @@
   const url=URL.createObjectURL(blob);try{const i=new Image();i.src=url;await i.decode();return i;}finally{URL.revokeObjectURL(url);}
  }
  function snapshot(){return {message:message.value,width:photo?.width||0,height:photo?.height||0,raster:photo?.raster||''};}
- function reset(){photo=null;pending=null;replacement=null;try{sessionStorage.removeItem('mm-gift-replacement');}catch(e){}cancelButton?.remove();if(field){field.querySelector('input[type=file]').value='';message.value='';preview.replaceChildren();status.textContent='';field.querySelector('output').textContent='0/200';field.disabled=false;}}
+ function reset(){cancelProcessing();photo=null;pending=null;replacement=null;try{sessionStorage.removeItem('mm-gift-replacement');}catch(e){}cancelButton?.remove();if(field){field.querySelector('input[type=file]').value='';message.value='';preview.replaceChildren();status.textContent='';field.querySelector('output').textContent='0/200';field.disabled=false;}}
  async function capture(){
   if(!enabled)return null;if(working)throw Error('Подождите, фотография обрабатывается');
   const s=snapshot();if(Array.from(s.message).length>200)throw Error('Послание — не более 200 символов');
@@ -52,17 +63,16 @@
   const title=document.createElement('legend');title.textContent='Маленький подарок от MissMaki 🤍';title.style.fontWeight='700';field.append(title);
   const intro=document.createElement('p');intro.textContent='Добавьте любимую фотографию или тёплое послание к заказу, а мы бесплатно распечатаем для вас чёрно-белую мини-фотографию с вашими пожеланиями';field.append(intro);
   const file=document.createElement('input');file.type='file';file.accept='.jpg,.jpeg,.png,.heic,.heif,.webp,.bmp,.gif,.tif,.tiff,.avif';file.hidden=true;field.append(file);
-  const upload=document.createElement('button');upload.type='button';upload.textContent='Загрузить фотографию';upload.onclick=()=>file.click();field.append(upload);
+  upload=document.createElement('button');upload.type='button';upload.textContent='Загрузить фотографию';upload.onclick=()=>file.click();field.append(upload);
   const small=document.createElement('p');small.textContent='1 мини-фотография на заказ · Бесплатно';field.append(small);preview=document.createElement('div');field.append(preview);
-  const remove=document.createElement('button');remove.type='button';remove.textContent='Удалить фотографию';remove.onclick=()=>{photo=null;file.value='';preview.replaceChildren();};field.append(remove);
+  const remove=document.createElement('button');remove.type='button';remove.textContent='Удалить фотографию';remove.onclick=()=>{cancelProcessing();photo=null;file.value='';preview.replaceChildren();status.textContent='';};field.append(remove);
   const label=document.createElement('label');label.textContent='Ваше послание';message=document.createElement('textarea');message.placeholder='Напишите пожелание, признание в любви или просто приятные слова…';message.rows=3;message.style.width='100%';label.append(message);field.append(label);const count=document.createElement('output');count.textContent='0/200';message.oninput=()=>{count.textContent=Array.from(message.value).length+'/200';message.setCustomValidity(Array.from(message.value).length>200?'Послание — не более 200 символов':'');};field.append(count);
   status=document.createElement('p');status.setAttribute('role','status');field.append(status);
   const privacy=document.createElement('p');privacy.style.fontSize='12px';privacy.textContent='Фото и послание используются только для выполнения заказа. Оригинал остаётся на вашем устройстве; кухне передаётся уменьшенная чёрно-белая версия. После выполнения заказа она удаляется. Загружайте только фото, которые вы вправе передать. GIF и многостраничные файлы печатаются первым кадром/страницей.';field.append(privacy);
-  let generation=0;remove.addEventListener('click',()=>generation++);
   file.onchange=async()=>{const f=file.files[0];if(!f)return;const gen=++generation;working=true;upload.disabled=true;status.textContent='Готовим фотографию…';
-   try{const img=await image(f);try{const iw=img.width||img.naturalWidth,ih=img.height||img.naturalHeight;if(!iw||!ih||iw*ih>MAX_PIXELS)throw Error('Фотография слишком велика для обработки');const scale=Math.min(576/iw,1536/ih),c=document.createElement('canvas');c.width=Math.max(1,Math.round(iw*scale));c.height=Math.max(1,Math.round(ih*scale));const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(img,0,0,c.width,c.height);const rgba=ctx.getImageData(0,0,c.width,c.height),bits=MMThermal.dither(autoPhoto&&window.MMAutoPhoto?MMAutoPhoto.correct(rgba.data,c.width,c.height).rgba:rgba.data,c.width,c.height,autoPhoto&&window.MMAutoPhoto?{}:MMThermal.photoDefaults);for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++){const i=(y*c.width+x)*4,v=bits[y*Math.ceil(c.width/8)+(x>>3)]&(128>>(x&7))?0:255;rgba.data[i]=rgba.data[i+1]=rgba.data[i+2]=v;rgba.data[i+3]=255;}ctx.putImageData(rgba,0,0);c.style.cssText='max-width:100%;height:auto;max-height:280px;object-fit:contain';c.setAttribute('aria-label','Предпросмотр чёрно-белой фотографии');if(gen!==generation)return;photo={width:c.width,height:c.height,raster:MMThermal.base64(bits)};preview.replaceChildren(c);status.textContent='Фото готово. Загрузите другое, чтобы заменить.';}finally{img.close?.();}}
+   try{const img=await preparedImage(f);try{const iw=img.width||img.naturalWidth,ih=img.height||img.naturalHeight;if(!iw||!ih||iw*ih>MAX_PIXELS)throw Error('Фотография слишком велика для обработки');const scale=Math.min(576/iw,1536/ih),c=document.createElement('canvas');c.width=Math.max(1,Math.round(iw*scale));c.height=Math.max(1,Math.round(ih*scale));const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(img,0,0,c.width,c.height);const rgba=ctx.getImageData(0,0,c.width,c.height),bits=MMThermal.dither(autoPhoto&&window.MMAutoPhoto?MMAutoPhoto.correct(rgba.data,c.width,c.height).rgba:rgba.data,c.width,c.height,autoPhoto&&window.MMAutoPhoto?{}:MMThermal.photoDefaults);for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++){const i=(y*c.width+x)*4,v=bits[y*Math.ceil(c.width/8)+(x>>3)]&(128>>(x&7))?0:255;rgba.data[i]=rgba.data[i+1]=rgba.data[i+2]=v;rgba.data[i+3]=255;}ctx.putImageData(rgba,0,0);c.style.cssText='max-width:100%;height:auto;max-height:280px;object-fit:contain';c.setAttribute('aria-label','Предпросмотр чёрно-белой фотографии');if(gen!==generation)return;photo={width:c.width,height:c.height,raster:MMThermal.base64(bits)};preview.replaceChildren(c);status.textContent='Фото готово. Загрузите другое, чтобы заменить.';}finally{img.close?.();}}
    catch(e){if(gen===generation){file.value='';status.textContent=/[А-Яа-я]/.test(e.message)?e.message:'Не удалось обработать фото. Попробуйте JPG или PNG';}}
-   finally{working=false;upload.disabled=false;}
+   finally{if(gen===generation){working=false;upload.disabled=false;}}
   };
   const send=document.getElementById('send');send.before(field);
  }
