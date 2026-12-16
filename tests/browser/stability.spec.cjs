@@ -1,10 +1,12 @@
 const {test,expect}=require('@playwright/test');
 
-async function open(page,surface='site',url='/',disabled=false){
+async function open(page,surface='site',url='/',disabled=false,early=false,beforeNavigate){
  await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
  await page.route('**/shared/config.js',r=>r.fulfill({contentType:'application/javascript',body:disabled?"window.MISSMAKI_CONFIG={enabled:false,deploymentMode:'test'}":"window.MISSMAKI_CONFIG={enabled:true,supabaseUrl:'https://fixture.example',publishableKey:'FIXTURE_ONLY'}"}));
  await page.route('**/shared/vendor/supabase.js',r=>r.fulfill({contentType:'application/javascript',body:`window.__extras={calls:[],fail:false,last:null};window.supabase={createClient:()=>({auth:{getSession:async()=>({data:{session:{user:{id:'fixture'}}}})},rpc:async(name,args)=>{if(name==='gift_capabilities')return {data:{enabled:false}};if(name==='availability')return {data:{ok:true,available:true}};if(name==='create_order'){__extras.calls.push(args);if(__extras.fail)return {error:{message:'Не удалось связаться с сервером'}};__extras.last={...args.p,id:args.p_request,number:701,status:'new',requested_date:args.p.requestedDate,requested_time:args.p.requestedTime};return {data:{ok:true,id:args.p_request,requestId:args.p_request,number:701}};}return {data:[]};},from(){const q={select(){return q},eq(){return q},maybeSingle:async()=>({data:__extras.last})};return q},channel(){const c={on(){return c},subscribe(fn){setTimeout(()=>fn?.('SUBSCRIBED'),0);return c}};return c},removeChannel(){}})};`}));
- await page.goto(surface==='site'?url:'/kiosk.html');let frame=page.mainFrame();
+ await beforeNavigate?.();
+ await page.goto(surface==='site'?url:'/kiosk.html',{waitUntil:early?'commit':'load'});let frame=page.mainFrame();
+ if(early)return frame;
  if(surface==='kiosk'){await page.locator('#open-menu').click();await expect(page.frameLocator('#menu iframe').locator('#send')).toBeVisible();frame=page.frames().find(f=>f.url()==='about:srcdoc');}
  await frame.waitForFunction(disabled=>window.MMExtras && window.MMPhone && (disabled||typeof submit==='function'),disabled);
  await frame.evaluate(()=>{isOpen=()=>true;document.documentElement.style.scrollBehavior='auto';});return frame;
@@ -24,21 +26,22 @@ for(const surface of ['site','kiosk']){
  test(`stability: ${surface} timed out authentication cannot submit late and retry keeps intent`,async({page})=>{
   await page.clock.install();const f=await open(page,surface);await fill(f);
   await f.evaluate(()=>{window.__releaseAuth=null;window.__authGate=new Promise(resolve=>__releaseAuth=resolve);MM.client().auth.getSession=()=>__authGate;});
-  await f.locator('#send').press('Enter');await f.locator('#mm-extras-confirm').click();await expect(f.locator('#status')).toContainText('Подключаемся');
-  const saved=await f.evaluate(()=>JSON.parse(localStorage.getItem('mm-pending-submission')));
+  await f.locator('#send').press('Enter');await expect(f.locator('#status')).toContainText('Подключаемся');
+  expect(await f.evaluate(()=>localStorage.getItem('mm-pending-submission'))).toBe(null);
   await page.clock.runFor(16000);await expect(f.locator('#send')).toBeEnabled();await expect(f.locator('#status')).toContainText('Сервер отвечает слишком долго');
   expect(await f.evaluate(()=>Object.keys(cart).length)).toBe(1);expect(await f.evaluate(()=>document.documentElement.dataset.mmOrderWaiting)).toBe('false');
   await f.evaluate(()=>__releaseAuth({data:{session:{user:{id:'fixture'}}}}));await page.clock.runFor(3000);expect(await f.evaluate(()=>__extras.calls.length)).toBe(0);
-  await f.locator('#send').press('Enter');await expect(f.locator('#status')).toContainText('ОЖИДАЙТЕ ПОДТВЕРЖДЕНИЯ');expect(await f.evaluate(()=>__extras.calls[0].p_request)).toBe(saved.requestId);
+  await f.locator('#send').press('Enter');await f.locator('#mm-extras-confirm').click();await expect(f.locator('#status')).toContainText('ОЖИДАЙТЕ ПОДТВЕРЖДЕНИЯ');expect(await f.evaluate(()=>__extras.calls.length)).toBe(1);
  });
- test(`stability: ${surface} delayed auth opens extras immediately and shows busy feedback`,async({page})=>{
+ test(`stability: ${surface} delayed auth preserves DOT preparation and duplicate protection`,async({page})=>{
   const f=await open(page,surface);await fill(f);
   await f.evaluate(()=>{window.__releaseAuth=null;window.__authGate=new Promise(resolve=>__releaseAuth=resolve);MM.client().auth.getSession=()=>__authGate;});
-  await f.locator('#send').press('Enter');await expect(f.locator('#mm-extras-dialog')).toBeVisible();
-  await f.locator('#mm-extras-confirm').click();await expect(f.locator('#send')).toBeDisabled();await expect(f.locator('#status')).toContainText('Подключаемся');
+  await f.locator('#send').press('Enter');await expect(f.locator('#send')).toBeDisabled();await expect(f.locator('#status')).toContainText('Подключаемся');await expect(f.locator('#send')).toHaveAttribute('data-mm-preparing','');
+  await f.evaluate(()=>updateHours());await expect(f.locator('#send')).toBeDisabled();
   await f.evaluate(()=>{for(let i=0;i<20;i++)document.getElementById('send').click();});
   expect(await f.evaluate(()=>__extras.calls.length)).toBe(0);
   await f.evaluate(()=>__releaseAuth({data:{session:{user:{id:'fixture'}}}}));
+  await expect(f.locator('#mm-extras-dialog')).toBeVisible();await f.locator('#mm-extras-confirm').click();
   await expect(f.locator('#status')).toContainText('ОЖИДАЙТЕ ПОДТВЕРЖДЕНИЯ');expect(await f.evaluate(()=>__extras.calls.length)).toBe(1);
  });
  test(`stability: ${surface} failed submit preserves cart, extras choice, exact id and payload`,async({page})=>{
@@ -77,4 +80,15 @@ test('stability: kiosk menu body timeout shows retry and recovers on reconnect',
  await page.addInitScript(()=>{const real=fetch;window.__stallMenu=true;window.fetch=(url,options)=>__stallMenu&&String(url)===new URL('./',location.href).href?Promise.resolve({ok:true,text:()=>new Promise((_,reject)=>options.signal.addEventListener('abort',()=>reject(Error('timeout'))))}):real(url,options);});
  await page.goto('/kiosk.html');await page.clock.runFor(21000);await page.locator('#open-menu').click();await expect(page.getByRole('button',{name:'Не удалось загрузить меню. Повторить'})).toBeVisible();
  await page.evaluate(()=>{__stallMenu=false;window.dispatchEvent(new Event('online'));});await expect(page.frameLocator('#menu iframe').locator('#menu .item').first()).toBeVisible();
+});
+
+test('stability: DOT deferred bootstrap retains its loading state and sends once when extras arrive',async({page})=>{
+ let release;const gate=new Promise(resolve=>release=resolve);
+ try{
+  const f=await open(page,'site','/',false,true,()=>page.route('**/shared/checkout-extras.js*',async route=>{await gate;await route.continue();}));
+  await f.waitForFunction(()=>window.MMPhone&&typeof submit==='function');await f.evaluate(()=>{isOpen=()=>true;});await fill(f);
+  await f.locator('#send').press('Enter');await expect(f.locator('#status')).toContainText('Загружаем оформление');await expect(f.locator('#send')).toBeDisabled();
+  await f.evaluate(()=>{updateHours();for(let i=0;i<20;i++)document.getElementById('send').click();});await expect(f.locator('#send')).toBeDisabled();expect(await f.evaluate(()=>__extras.calls.length)).toBe(0);
+  release();await expect(f.locator('#mm-extras-dialog')).toBeVisible();await f.locator('#mm-extras-confirm').click();await expect(f.locator('#status')).toContainText('ОЖИДАЙТЕ ПОДТВЕРЖДЕНИЯ');expect(await f.evaluate(()=>__extras.calls.length)).toBe(1);
+ }finally{release();}
 });

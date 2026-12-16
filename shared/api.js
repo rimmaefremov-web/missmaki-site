@@ -44,7 +44,7 @@
   if(event.target?.tagName==='IMG'){
    // Only retry our immutable menu photographs; never touch customer photos.
    const src=event.target.getAttribute('src');
-   if(/^assets\/menu\/[a-f0-9]{20}\.(webp|png|jpg)$/.test(src||'')){for(const old of failedImages)if(!old.isConnected)failedImages.delete(old);if(failedImages.size>=100)failedImages.delete(failedImages.values().next().value);failedImages.add(event.target);window.MMTechnical.record('menu_failed');}
+   if(/^(?:\.\/)?assets\/menu\/[a-f0-9]{20}\.(webp|png|jpg)$/.test(src||'')){for(const old of failedImages)if(!old.isConnected)failedImages.delete(old);if(failedImages.size>=100)failedImages.delete(failedImages.values().next().value);failedImages.add(event.target);window.MMTechnical.record('menu_failed');}
   }else if(event.target===window)window.MMTechnical.record('javascript_failed');
  },true);
  window.addEventListener?.('online',()=>{for(const image of failedImages){if(image.isConnected)image.src=image.getAttribute('src');}failedImages.clear();});

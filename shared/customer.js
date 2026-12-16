@@ -129,9 +129,35 @@ if(window.MM?.enabled){
    throw e;}
  };
  jsonpGet=async params=>{await MM.customer();return MM.rpc('availability',{p_date:params.date,p_time:params.time});};
- // Open the extras/validation flow immediately. Authentication belongs to submit,
- // where the existing single-flight lock, stable request ID and busy UI are active.
- checkout=async()=>{if(window.MISSMAKI_KIOSK&&lastOrder?.status==='new'&&!localStorage.getItem('mm-pending-submission')){showOrder(lastOrder);screen.scrollIntoView({behavior:'smooth',block:'center'});return;}if(window.MMPhone&&!MMPhone.checkField())return;try{MMCompat.ensureCheckoutCrypto();await originalCheckout();}catch(e){screen.textContent=MMCompat.message(e);screen.scrollIntoView({behavior:'smooth',block:'center'});}finally{if(!busy)window.MMGift?.release();}};
+ let checkoutInProgress=false;
+ checkout=async()=>{
+  if(checkoutInProgress||busy)return;
+  if(window.MISSMAKI_KIOSK&&lastOrder?.status==='new'&&!localStorage.getItem('mm-pending-submission')){showOrder(lastOrder);screen.scrollIntoView({behavior:'smooth',block:'center'});return;}
+  if(window.MMPhone&&!MMPhone.checkField())return;
+  const button=document.getElementById('send'),status=document.getElementById('status');
+  const previousStatus=status.textContent,preparation='Подключаемся…';
+  let preparing=false;
+  const restore=()=>{
+   if(!preparing)return;
+   preparing=false;
+   button.removeAttribute('data-mm-preparing');
+   button.removeAttribute('aria-busy');
+   updateHours();
+   if(status.textContent===preparation)status.textContent=previousStatus;
+  };
+  checkoutInProgress=true;
+  try{
+   MMCompat.ensureCheckoutCrypto();
+   preparing=true;button.setAttribute('data-mm-preparing','');button.setAttribute('aria-busy','true');
+   button.disabled=true;button.textContent=preparation;status.textContent=preparation;
+   await MM.customer();
+   restore();
+   await originalCheckout();
+  }catch(e){
+   const notSent=preparing;restore();
+   status.textContent=notSent?'Заказ не отправлен. Корзина сохранена. '+MMCompat.message(e,'Проверьте интернет и повторите попытку.'):MMCompat.message(e);
+  }finally{checkoutInProgress=false;if(!busy)window.MMGift?.release();}
+ };
  watchOrder=id=>{
   if(!id)return;
   try{localStorage.setItem('missmaki-active-order',id);}catch(e){}

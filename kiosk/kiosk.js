@@ -112,7 +112,7 @@ function canReturnToSplash() {
   // The live menu renders quantity buttons only for products in the cart.
   // Require the existing empty-cart markup before replacing the menu frame.
   return Boolean(cart?.querySelectorAll('.line').length === 1 && send &&
-    send.textContent.trim() !== 'Отправляем...' && !cart.querySelector('button'));
+    !send.hasAttribute('data-mm-preparing') && send.textContent.trim() !== 'Отправляем...' && !cart.querySelector('button'));
 }
 
 function resetTimer() {
