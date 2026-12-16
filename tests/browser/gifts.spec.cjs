@@ -16,7 +16,7 @@ test('gift banner: lazy illustration, explicit confirmation, cancel preserves gi
  await page.locator('#mm-gift-banner').click();await page.locator('#mm-gift textarea').fill('Неподтверждённое изменение');await page.getByRole('button',{name:'Закрыть окно подарка'}).click();
  expect(await page.evaluate(async()=>{const hash=await MMGift.capture();MMGift.release();return hash;})).toBe(first);
  await page.locator('#mm-gift-banner').click();await expect(page.locator('#mm-gift textarea')).toHaveValue('Первый подарок ♡');
- await page.locator('#mm-gift input[type=file]').setInputFiles('tests/fixtures/gifts/sample.png');await expect(page.locator('#mm-gift canvas')).toBeVisible();await page.getByRole('button',{name:'Добавить подарок к заказу',exact:true}).click();
+ await page.locator('#mm-gift textarea').fill('');await page.locator('#mm-gift input[type=file]').setInputFiles('tests/fixtures/gifts/sample.png');await expect(page.locator('#mm-gift canvas')).toBeVisible();await page.getByRole('button',{name:'Добавить подарок к заказу',exact:true}).click();
  const added=await page.evaluate(async()=>{await MMGift.capture();MMGift.release();return MMGift.payload();});expect(added.raster).not.toBe('');
  await page.locator('#mm-gift-banner').click();await page.getByRole('button',{name:'Удалить фотографию',exact:true}).click();await page.keyboard.press('Escape');
  await page.locator('#mm-gift-banner').click();await expect(page.locator('#mm-gift canvas')).toHaveCount(1);await expect(page.locator('#mm-gift textarea')).toHaveValue(added.message);
