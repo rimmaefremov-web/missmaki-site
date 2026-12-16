@@ -3,6 +3,8 @@
  'use strict';
  let dialog, backdrop, resolveReview, decision, savedOverflow, previousFocus;
  const rows = new Map();
+ // Approved photographs are scoped to this dialog; never mutate the menu catalog.
+ const popupPhotos=Object.freeze({"34:x":"./assets/extras-popup/chopsticks-4d52769f62c6.webp","36:x":"./assets/extras-popup/wasabi-d6171c6ae4c2.webp","35:x":"./assets/extras-popup/ginger-d5d81dd4ec96.webp","33:3":"./assets/extras-popup/unagi-2993ece4de49.webp","33:2":"./assets/extras-popup/caesar-31d26505c063.webp","33:0":"./assets/extras-popup/spicy-09c111bcef6b.webp","33:1":"./assets/extras-popup/soy-6add36aaf1a3.webp"});
  const catalog = () => extraOptions();
  const missing = items => catalog().filter(x => x.basic && !(items ? items.some(item => item.sku===ORDER_SKUS[x.key] && item.quantity>0) : cart[x.key]?.quantity>0));
  const metadata = (shown,items) => ({version:1,shown,confirmed:shown,missing:missing(items).map(x => ({sku:ORDER_SKUS[x.key],name:x.label}))});
@@ -47,7 +49,8 @@
   const list=dialog.querySelector('#mm-extras-list');list.replaceChildren();rows.clear();
   for(const entry of catalog()){
    const card=element('article',undefined,'extras-item');card.dataset.extraKey=entry.key;
-   if(entry.photo){const img=element('img',undefined,'extras-photo');img.src=entry.photo;img.alt=entry.label;card.append(img);}
+   const photo=popupPhotos[ORDER_SKUS[entry.key]]||entry.photo;
+   if(photo){const img=element('img',undefined,'extras-photo');img.src=photo;img.alt=entry.label;img.loading='lazy';img.decoding='async';img.width=384;img.height=256;card.append(img);}
    const copy=element('div'),name=element('h3',entry.label,'extras-name'),portion=element('p',entry.portion+' — '+fmt(entry.price)+' ₽','extras-portion'),counter=element('div',undefined,'extras-counter');counter.setAttribute('role','group');counter.setAttribute('aria-label','Количество: '+entry.label);
    const minus=element('button','−'),count=element('output','0'),plus=element('button','+');
    for(const [button,delta] of [[minus,-1],[plus,1]]){

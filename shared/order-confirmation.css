@@ -1,0 +1,54 @@
+/* Approved confirmation layout only. No storefront/menu/kitchen selectors. */
+.mm-confirmation{box-sizing:border-box;max-width:100%;margin:20px 0;padding:clamp(12px,3vw,26px);background:#fff;color:#000;font-family:'Times New Roman',Georgia,'Noto Serif',serif;text-align:center;border:1px solid #000;border-radius:0;line-height:1.35;scroll-margin-top:76px;scroll-margin-bottom:100px;overflow-wrap:normal}
+.mm-confirmation[hidden]{display:none}
+.mm-confirmation *{box-sizing:border-box;color:inherit}
+.mm-confirmation p{margin:12px 0;font-size:clamp(15px,2.4vw,20px)}
+.mm-confirmation h2{margin:0;font:inherit;font-weight:600;font-size:clamp(22px,4vw,34px)}
+.mm-confirmation h3{margin:14px 0;font-size:clamp(16px,2.7vw,22px)}
+.mm-confirmation .confirmation-brand{margin:0 0 22px;line-height:1}
+.mm-confirmation .confirmation-brand>div{font-size:clamp(46px,10vw,90px);letter-spacing:-.045em}
+.mm-confirmation .confirmation-brand>small{display:block;font-size:clamp(11px,2vw,18px);letter-spacing:.3em;margin-top:8px}
+.mm-confirmation .confirmation-frame{border:1px solid #000;padding:clamp(10px,2vw,22px)}
+.mm-confirmation .mm-confirmation-numbers{display:flex;align-items:center;justify-content:center;gap:clamp(6px,1.4vw,16px);font-size:clamp(18px,4vw,33px);white-space:nowrap;line-height:1.2;font-variant-numeric:tabular-nums}
+.mm-confirmation .mm-confirmation-numbers strong{font-weight:600;min-width:0;white-space:normal;overflow-wrap:anywhere}
+.mm-confirmation .mm-confirmation-reminder{font-family:Arial,sans-serif;font-size:clamp(12px,2vw,17px);letter-spacing:.13em;text-transform:uppercase;line-height:1.65;margin:16px 0 22px}
+.mm-confirmation .confirmation-divider{display:flex;align-items:center;gap:12px;margin:20px 12px}
+.mm-confirmation .confirmation-divider::before,.mm-confirmation .confirmation-divider::after{content:'';height:1px;flex:1;background:#000}
+.mm-confirmation .confirmation-divider>span{display:block;width:9px;height:9px;border:2px solid #000;transform:rotate(45deg)}
+.mm-confirmation .mm-confirmation-timing{display:grid;grid-template-columns:58% 42%;align-items:center;padding:clamp(10px,2vw,20px) 0;border:1px solid #000;margin:0}
+.mm-confirmation .mm-confirmation-estimate{padding:0 6px;min-width:0}
+.mm-confirmation .mm-confirmation-estimate h2{font-weight:400;line-height:1.1}
+.mm-confirmation .confirmation-approximate{display:block;font-size:clamp(12px,2.4vw,20px);white-space:nowrap}
+.mm-confirmation .confirmation-deliver{display:block;font-size:clamp(18px,3.2vw,28px);margin-bottom:5px}
+.mm-confirmation .confirmation-time{display:block;font-size:clamp(48px,10vw,96px);font-weight:400;margin:8px 0 0;white-space:nowrap;font-variant-numeric:tabular-nums}
+.mm-confirmation .confirmation-date{font-size:clamp(14px,2.5vw,22px);margin:8px 0 0}
+.mm-confirmation .confirmation-tolerance{display:block;font-size:clamp(14px,2.7vw,22px);margin:8px 0 0}
+.mm-confirmation .mm-confirmation-countdown{border-left:1px solid #000;padding:0 6px;min-width:0}
+.mm-confirmation .mm-confirmation-countdown h3{margin:0 0 6px;font:clamp(10px,1.7vw,14px)/1.3 Arial,sans-serif;letter-spacing:.07em}
+.mm-confirmation .mm-confirmation-ring{position:relative;width:min(100%,180px);aspect-ratio:1;margin:auto;display:flex;flex-direction:column;justify-content:center;align-items:center;line-height:1}
+.mm-confirmation .mm-confirmation-ring svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.mm-confirmation .mm-confirmation-ring circle{fill:none;stroke-width:6}
+.mm-confirmation .ring-track{stroke:#ddd}
+.mm-confirmation .ring-progress{stroke:#000;stroke-linecap:round;stroke-dasharray:1;transition:stroke-dashoffset 1s linear}
+.mm-confirmation .mm-confirmation-minutes{font-size:clamp(34px,7vw,66px);font-variant-numeric:tabular-nums;z-index:1}
+.mm-confirmation .confirmation-minute-unit{font-size:clamp(15px,3vw,26px);z-index:1}
+.mm-confirmation .confirmation-ready-panel{display:grid;grid-template-columns:30% 70%;align-items:center;border:1px solid #000;padding:clamp(12px,2vw,24px) 0}
+.mm-confirmation .mm-confirmation-ready{width:80%;max-width:140px;margin:auto;color:#15933d;border-radius:50%;box-shadow:0 0 16px #2baf4c66}
+.mm-confirmation .mm-confirmation-ready svg{display:block;width:100%;fill:none;stroke:currentColor;stroke-width:5}
+.mm-confirmation .mm-confirmation-ready path{stroke-width:6}
+.mm-confirmation .confirmation-ready-panel>div:last-child{border-left:1px solid #000;padding:8px}
+.mm-confirmation .confirmation-ready-panel h2{font-size:clamp(24px,5vw,48px);font-weight:400}
+.mm-confirmation .confirmation-ready-panel p{font-size:clamp(13px,2.7vw,22px);margin:8px 0 0}
+.mm-confirmation address{display:grid;grid-template-columns:16% 84%;align-items:center;font-style:normal;text-align:center}
+.mm-confirmation address>div:last-child{border-left:1px solid #000;padding:0 6px}
+.mm-confirmation address strong{font:clamp(13px,2.4vw,20px)/1.4 Arial,sans-serif;text-transform:uppercase;letter-spacing:.1em}
+.mm-confirmation address p{font-size:clamp(16px,3.3vw,28px);margin:3px 0}
+.mm-confirmation .confirmation-pin svg{width:60%;max-height:68px;fill:none;stroke:#000;stroke-width:3}
+.mm-confirmation .confirmation-pin circle{fill:#000;stroke:none}
+.mm-confirmation .confirmation-directions{font:clamp(11px,1.9vw,16px)/1.6 Arial,sans-serif;letter-spacing:.08em;text-transform:uppercase;margin:16px 0 0}
+.mm-confirmation .confirmation-connection{font:14px/1.5 Arial,sans-serif;border-top:1px solid #000;padding-top:12px}
+.mm-confirmation .confirmation-connection[hidden]{display:none}
+.mm-confirmation[data-phase=waiting] .confirmation-frame::after{content:'';display:block;width:32px;height:32px;border:3px solid #ddd;border-top-color:#000;border-radius:50%;margin:20px auto 0;animation:mm-confirmation-wait 1.2s linear infinite}
+@keyframes mm-confirmation-wait{to{transform:rotate(360deg)}}
+@media(max-width:350px){.mm-confirmation{padding:8px}.mm-confirmation .confirmation-frame{padding:8px}.mm-confirmation .mm-confirmation-numbers{font-size:15px;gap:6px}.mm-confirmation .confirmation-time{font-size:42px}.mm-confirmation .confirmation-approximate{font-size:9px}.mm-confirmation .mm-confirmation-reminder{letter-spacing:.07em}}
+@media(prefers-reduced-motion:reduce){.mm-confirmation .ring-progress{transition:none}.mm-confirmation[data-phase=waiting] .confirmation-frame::after{animation-duration:3s}}

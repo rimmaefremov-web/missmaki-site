@@ -44,7 +44,11 @@ if(window.MM?.enabled){
     <p>Эти данные пригодятся при получении заказа.</p></div>
   </div>`;
  const [orderNumber, cellNumber] = pickup.querySelectorAll('dd');
- screen.after(pickup, paymentInfo);
+ const confirmation=document.createElement('section');confirmation.id='order-confirmation';confirmation.hidden=true;
+ let confirmationView;
+ function resetConfirmation(){confirmationView?.destroy();confirmationView=null;confirmation.hidden=true;screen.style.display='';}
+ const orderTarget=()=>confirmation.hidden?screen:confirmation;
+ screen.after(confirmation,pickup,paymentInfo);
  const screenStyle=document.createElement('style');screenStyle.textContent=`
  #status.order-screen{display:block;background:#DDF3D8;color:#000!important;font-size:clamp(21px,4.8vw,30px);font-weight:800;line-height:1.4;text-align:center;border-radius:20px;padding:22px 16px;margin:20px 0;scroll-margin-top:76px;scroll-margin-bottom:100px;white-space:pre-line;overflow-wrap:anywhere}
  #status.order-screen::after{content:none}
@@ -71,6 +75,14 @@ if(window.MM?.enabled){
   const changed=lastOrder?.status!==data.status;
   lastOrder=data;
   if(window.MISSMAKI_KIOSK&&['accepted','rejected','completed'].includes(data.status))kioskNeedsFreshSession=true;
+  if(data.server_now&&window.MMOrderConfirmation&&MM.orderClock){
+   pickup.hidden=true;confirmation.hidden=false;screen.classList.add('order-screen');screen.style.display='none';
+   confirmationView??=MMOrderConfirmation.create(confirmation,MM.orderClock);confirmationView.update(data);
+   waitState(data.status==='new');paymentInfo.hidden=data.status==='rejected';document.getElementById('decision').style.display='none';
+   if(changed)confirmation.scrollIntoView({behavior:'smooth',block:'start'});
+   return;
+  }
+  resetConfirmation();
   const number=Number(data.number);
   const cell=data.pickup_number;
   const showPickup=data.status==='accepted'&&data.fulfillment==='pickup'&&
@@ -89,7 +101,7 @@ if(window.MM?.enabled){
   document.getElementById('decision').style.display='none';
   if(changed||revealed)screen.scrollIntoView({behavior:'smooth',block:'start'});
  }
- window.MMOrderScreen={sent(){showOrder(lastOrder||{status:'new'});screen.scrollIntoView({behavior:'smooth',block:'start'});}};
+ window.MMOrderScreen={sent(){showOrder(lastOrder||{status:'new'});orderTarget().scrollIntoView({behavior:'smooth',block:'start'});}};
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)keepAwake();});
  window.addEventListener('pageshow',()=>{keepAwake();document.dispatchEvent(new Event('visibilitychange'));});
  window.addEventListener('pointerdown',()=>{if(waiting)keepAwake();},{passive:true});
@@ -100,7 +112,7 @@ if(window.MM?.enabled){
   const mayRotate=kioskNeedsFreshSession&&!localStorage.getItem('mm-pending-submission');
   stopWatching?.();stopWatching=null;const submissionVersion=++watchVersion;
   let posted=false;
-  lastSubmissionError=null;lastOrder=null;pickup.hidden=true;waitState(true);
+  lastSubmissionError=null;lastOrder=null;pickup.hidden=true;resetConfirmation();waitState(true);
   const {requestId,origin,...payload}=order;
   try{
   screen.textContent='Подключаемся к серверу. Пожалуйста, подождите…';
@@ -167,7 +179,7 @@ if(window.MM?.enabled){
    if(!data){if(!lastOrder)screen.textContent=lastSubmissionError?'Не удалось подтвердить отправку. '+lastSubmissionError+' Повторите с той же корзиной.':'Проверяем сохранение заказа. Не отправляйте новый заказ.';return;}
    analytics('status',id,data);showOrder(data);
    if(['completed','rejected'].includes(data.status)){stopWatching?.();stopWatching=null;}
-  },ok=>{if(!ok&&version===watchVersion&&(!lastOrder||lastOrder.status==='new')){screen.textContent=(lastOrder?MM.orderMessage(lastOrder)+'\n\n':'')+'Нет связи с кухней. Сохранённый заказ проверим при восстановлении интернета. Не отправляйте новый заказ.';}});
+  },ok=>{if(version!==watchVersion)return;confirmationView?.connection(ok);if(!ok&&(!lastOrder||lastOrder.status==='new')){screen.textContent=(lastOrder?MM.orderMessage(lastOrder)+'\n\n':'')+'Нет связи с кухней. Сохранённый заказ проверим при восстановлении интернета. Не отправляйте новый заказ.';}});
  };
 
  const form=document.getElementById('review-form');
