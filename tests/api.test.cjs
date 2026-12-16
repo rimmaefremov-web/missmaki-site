@@ -44,6 +44,9 @@ test('technical diagnostics accept only fixed codes and never arbitrary error te
  window.MMTechnical.record('SECRET /customer?phone=0000000000');assert.equal(map.size,0);
  window.MMTechnical.record('network_failed');window.MMTechnical.record('network_failed');
  const rows=JSON.parse(map.get('mm-technical-v1'));assert.equal(rows.length,1);assert.deepEqual(Object.keys(rows[0]).sort(),['at','code','revision']);
+ const kiosk={MISSMAKI_KIOSK:true,parent:{localStorage:storage},MISSMAKI_CONFIG:{enabled:false}};
+ load({}, {window:kiosk,localStorage:{getItem(){throw Error('Ephemeral customer store is separate');}}});
+ kiosk.MMTechnical.record('menu_failed');assert.equal(JSON.parse(map.get('mm-technical-v1')).at(-1).code,'menu_failed');
 });
 test('hung API requests time out and external cancellation is forwarded',async()=>{
  const timers=new Map();let seq=0;
