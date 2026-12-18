@@ -39,3 +39,5 @@
 #cards.history-grid .history-full>.card{margin:0;border:0;border-radius:0;padding:0;animation:none}
 #cards.history-grid .history-card[open] .history-items,#cards.history-grid .history-card[open] .history-comment{display:none}
 @media(min-width:520px){#cards.history-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.print-manual-actions{display:flex;align-items:stretch;gap:8px;flex-wrap:nowrap}.print-manual-actions>button:not(.courier-print){flex:1;min-width:0;white-space:normal}.print-manual-actions .courier-print{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:72px;min-width:72px;height:72px;min-height:72px;padding:6px;border:1px solid #000;border-radius:8px;background:#000;color:#fff;font-size:12px;line-height:1.2}.courier-print svg{display:block;flex:none}

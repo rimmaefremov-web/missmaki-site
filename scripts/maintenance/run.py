@@ -172,6 +172,10 @@ def main():
         state=admin.sql("select (public.customer_order_state(null)->>'version') version, (public.customer_order_state(null)->'order'='null'::jsonb)::text empty, (not p.prosecdef and not has_function_privilege('anon',p.oid,'execute') and has_function_privilege('authenticated',p.oid,'execute'))::text restricted from pg_proc p where p.oid='public.customer_order_state(uuid)'::regprocedure")
         if state!=[{'version':'14','empty':'true','restricted':'true'}]:raise Failure('Customer timing API verification failed')
         print('Read-only customer timing API verified without reading customer records')
+    if any(item['version']==15 for item in CFG['migrations']):
+        state=admin.sql("select (public.print_features()->>'courier')::text ready, (not has_function_privilege('anon','public.print_courier(uuid,uuid)','execute') and not has_function_privilege('anon','public.print_claim_v2(uuid,uuid,boolean)','execute') and not has_function_privilege('authenticated','missmaki_guard.claim_print_job(uuid,uuid,boolean,boolean)','execute'))::text restricted")
+        if state!=[{'ready':'true','restricted':'true'}]:raise Failure('Courier print API verification failed')
+        print('Courier print API and restricted access verified without creating orders')
     print('Server policy verified; frontend deployment may proceed')
 if __name__=='__main__':
     try:main()
