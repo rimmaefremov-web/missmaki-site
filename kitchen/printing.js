@@ -1,5 +1,63 @@
+/* One presentation model for the staff card and its 80 mm kitchen ticket.
+   This only formats a copy: original order data and checkout policies stay intact. */
+(function(root,factory){const model=factory();if(typeof module==='object'&&module.exports)module.exports=model;else root.MMKitchenOrder=model;})(typeof window==='undefined'?globalThis:window,()=>{
+ 'use strict';
+ const birthdayNote='🎂 ПОДАРОЧНЫЙ РОЛЛ 0 ₽ (стоимость 500 ₽). При получении проверить ОРИГИНАЛ документа: день рождения именно сегодня. Без документа получить 500 ₽ за ролл.';
+ const name=i=>String(i.name||''),normal=s=>String(s||'').trim().toLocaleLowerCase('ru-RU');
+ const gift=i=>/^(?:подарочный ролл(?::|$)|ролл в подарок(?:\s|$))/i.test(name(i));
+ function rank(i){
+  const sku=String(i.sku||''),id=Number(sku.split(':')[0]),n=normal(name(i));
+  if(/^\d+:/.test(sku)){
+   if(id>=19&&id<=29)return 0;
+   if(id>=1&&id<=18)return id===16?5:1;
+   if(id===30)return 2;if(id===31)return 3;if(id===32)return 4;
+   if(id===33)return {'1':10,'3':14,'2':15,'0':16}[sku.split(':')[1]]??17;
+   if(id===34)return 13;if(id===35)return 11;if(id===36)return 12;
+  }
+  if(/(?:^|\s)(?:сет|набор)(?:\s|$)/.test(n))return 0;
+  if(/гункан/.test(n))return 2;
+  if(/^суши(?:\s|$)/.test(n))return 3;
+  if(/мидии/.test(n))return 4;
+  if(/^соев\S*\s+соус|^соус\s*(?:[—-]\s*)?соев/.test(n))return 10;
+  if(/^имбирь(?:\s|$)/.test(n))return 11;if(/^васаби(?:\s|$)/.test(n))return 12;if(/^палочки(?:\s|$)/.test(n))return 13;
+  for(const [word,r]of [['унаги',14],['цезарь',15],['спайси',16]])if(new RegExp('^(?:соус\\s*(?:[—-]\\s*)?'+word+'(?:\\s|$)|'+word+'\\s+соус(?:\\s|$))').test(n))return r;
+  if(/ролл|хосомаки|^(?:филадельфия|калифорния|канада|сакура|цезарь)(?:\s|$)/.test(n)&&!/^соус/.test(n))return 1;
+  return /^соус(?:\s|$)|соус$/.test(n)||i.group==='extras'||i.category==='extras'?17:5;
+ }
+ function cleanComment(value){return String(value||'').split(/\r?\n/).filter(line=>{
+  const s=line.trim();return s!==birthdayNote&&!/^Дополнения подтверждены\. (?:Не добавлены: .+\.|Все основные дополнения добавлены\.)$/.test(s);
+ }).join('\n').trim();}
+ function itemText(i){const q=Number(i.quantity),amount=Number.isFinite(q)&&q>0?String(q):'—';let unit='шт.';if(rank(i)===13)unit=q%10===1&&q%100!==11?'пара':q%10>=2&&q%10<=4&&(q%100<12||q%100>14)?'пары':'пар';return `● ${name(i)} — ${amount} ${unit}`;}
+ function parts(order){
+  const rows=(Array.isArray(order.items)?order.items:[]).map((item,index)=>({item,index}));
+  const sorted=rows.filter(x=>!gift(x.item)).sort((a,b)=>rank(a.item)-rank(b.item)||a.index-b.index).map(x=>x.item);
+  const gifts=rows.filter(x=>gift(x.item)).map(x=>x.item),hasGift=gifts.length||order.birthdayGift===true||order.payload?.birthdayGift===true;
+  const count=gifts.length?gifts.reduce((n,i)=>n+(Number(i.quantity)||0),0):1;
+  return {main:sorted.filter(i=>rank(i)<10),extras:sorted.filter(i=>rank(i)>=10),gift:hasGift?'● РОЛЛ В ПОДАРОК'+(count!==1?` — ${count} шт.`:''):'',comment:cleanComment(order.comment)};
+ }
+ function blocks(order){
+  const p=parts(order),out=[],add=(role,text)=>out.push({role,text:String(text)}),rule=()=>{if(out[out.length-1]?.role!=='rule')add('rule','');};
+  add('order',`ЗАКАЗ № ${order.number??'—'}`);add('cell',`ЯЧЕЙКА № ${order.pickup_number??'—'}`);rule();
+  p.main.forEach(i=>add('item',itemText(i)));if(p.gift)add('gift',p.gift);rule();
+  p.extras.forEach(i=>add('item',itemText(i)));rule();
+  add('fulfillment',order.fulfillment==='pickup'?'САМОВЫВОЗ':'ДОСТАВКА');
+  if(order.fulfillment==='delivery'&&(order.address||order.area))add('address','Адрес: '+[order.area,order.address].filter(Boolean).join(', '));
+  if((order.phone||'').trim())add('phone','Тел.: '+order.phone);
+  if((order.name||'').trim())add('meta',order.name);
+  if(order.timing==='preorder'){
+   add('preorder','ПРЕДЗАКАЗ');const date=(order.requested_date||'').split('-').reverse().join('.');
+   add('schedule',`Дата и время: ${date} к ${(order.requested_time||'').slice(0,5)}`);
+  }else if(order.minutes)add('meta',`Ожидание ${order.minutes} минут`);
+  const created=new Date(order.created_at);if(order.created_at&&Number.isFinite(created.getTime()))add('meta',created.toLocaleString('ru-RU',{timeZone:'Europe/Moscow'}));
+  rule();add('total',`ИТОГО: ${order.total} ₽`);
+  if(p.comment){rule();add('comment','КОММЕНТАРИЙ:\n'+p.comment);}
+  return out;
+ }
+ return Object.freeze({parts,blocks,itemText,rank,cleanComment});
+});
 /* Printing is isolated from acceptance/alarm. A sent TCP buffer is NOT a printed receipt. */
 (()=>{
+ if(typeof window==='undefined')return;
  if(window.top!==window.self){document.documentElement.hidden=true;return;}
  'use strict';
  const T=window.MMThermal,labels={queued:'Ожидает печати',claimed:'Передаётся — не повторять',sent:'Передано принтеру · печать не подтверждена',unknown:'Результат неизвестен — проверьте принтер',cancelled:'Печать отменена'};
@@ -9,6 +67,7 @@
  const text=(tag,s)=>{const n=document.createElement(tag);n.textContent=s;return n;};
  function decodePhoto(g){const c=document.createElement('canvas');c.width=g.width;c.height=g.height;const x=c.getContext('2d'),d=x.createImageData(g.width,g.height),b=T.decode(g.raster);for(let y=0;y<g.height;y++)for(let z=0;z<g.width;z++){const i=(y*g.width+z)*4,v=b[y*Math.ceil(g.width/8)+(z>>3)]&(128>>(z&7))?0:255;d.data[i]=d.data[i+1]=d.data[i+2]=v;d.data[i+3]=255;}x.putImageData(d,0,0);return c;}
  function receipt(p){
+  if(p.kind!=='gift')return orderReceipt(p.order);
   const c=document.createElement('canvas');c.width=576;c.height=10000;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.fillStyle='#000';x.textAlign='center';let y=0;
   function line(s,size=26,bold=false){x.font=`${bold?'bold ':''}${size}px sans-serif`;let row='';for(const ch of Array.from(String(s))){if(ch==='\n'||x.measureText(row+ch).width>540){if(y>9600)throw Error('Слишком длинная распечатка');x.fillText(row,288,y+size);y+=size+10;row=ch==='\n'?'':ch;}else row+=ch;}x.fillText(row,288,y+size);y+=size+12;}
   line('MISSMAKI',36,true);
@@ -16,17 +75,24 @@
    if(p.raster){const photo=decodePhoto(p);x.drawImage(photo,(576-photo.width)/2,y);y+=photo.height+16;}
    if(p.message)line(p.message,28);line('♡',56);line('С любовью, MissMaki',28,true);
    if(p.number!=null)line(`Заказ №${p.number}`,20);
-  }else{
-   const o=p.order;line(`Заказ №${o.number}`,36,true);if(o.timing==='preorder')line('ПРЕДЗАКАЗ',46,true);line(new Date(o.created_at||Date.now()).toLocaleString('ru-RU'));if(o.timing==='preorder')line((o.requested_date||'').split('-').reverse().join('.')+' к '+(o.requested_time||'').slice(0,5),32,true);line(o.fulfillment==='pickup'?'Самовывоз':'Доставка',30,true);
-   if(o.pickup_number)line('Ячейка №'+o.pickup_number,30,true);
-   if(o.name)line(o.name);if(o.phone)line(o.phone);if(o.fulfillment==='delivery')line([o.area,o.address].filter(Boolean).join(', '));
-   for(const i of o.items)line(`${i.name} × ${i.quantity} · ${i.price} ₽`,26,true);
-   if(o.comment)line('Комментарий: '+o.comment);line('Доставка: '+o.delivery+' ₽');line('ИТОГО: '+o.total+' ₽',34,true);if(o.payment)line(o.payment);if(p.kind==='receipt')line('Информационная распечатка. Не фискальный чек.',20);
   }
   const height=Math.ceil(y+24),pixels=x.getImageData(0,0,576,height).data;let top=0;outer:for(;top<height;top++)for(let col=0;col<576;col++)if(pixels[(top*576+col)*4]<128)break outer;
   if(top===height)top=0;const out=document.createElement('canvas');out.width=576;out.height=height-top;out.getContext('2d').drawImage(c,0,-top);return out;
  }
- function bytes(c,{feedLines=3}={}){if(!Number.isInteger(feedLines)||feedLines<0||feedLines>3)throw Error('Проверьте подачу бумаги');const chunks=[new Uint8Array([27,64,27,97,1])];let len=5;for(let y=0;y<c.height;y+=1536){const h=Math.min(1536,c.height-y),d=c.getContext('2d').getImageData(0,y,576,h);const part=T.raster(T.dither(d.data,576,h),576,h);chunks.push(part);len+=part.length;}const end=new Uint8Array(feedLines+4);end.fill(10,0,feedLines);end.set([29,86,66,0],feedLines);chunks.push(end);len+=end.length;const out=new Uint8Array(len);let i=0;for(const b of chunks){out.set(b,i);i+=b.length;}return out;}
+ function orderReceipt(order){
+  const c=document.createElement('canvas');c.width=576;c.height=10000;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,576,10000);x.fillStyle='#000';x.textAlign='left';let y=0;
+  const sizes={order:48,cell:46,fulfillment:46,total:44,address:34,phone:34,gift:34,comment:34,preorder:34,schedule:30,meta:24,item:30};
+  for(const b of MMKitchenOrder.blocks(order)){
+   if(b.role==='rule'){if(y>9600)throw Error('Слишком длинная распечатка');y+=10;x.fillRect(18,y,540,3);y+=17;continue;}
+   const size=sizes[b.role]||30;x.font=`${b.role==='meta'?'':'bold '}${size}px sans-serif`;
+   const draw=s=>{if(y+size+12>9600)throw Error('Слишком длинная распечатка');x.fillText(s,18,y+size);y+=size+10;};
+   // Wrap words, then oversized tokens, without clipping phone/address/comment.
+   for(const paragraph of b.text.split('\n')){let row='';for(const token of paragraph.split(/(\s+)/)){if(row&&x.measureText(row+token).width>540){draw(row.trimEnd());row='';}for(const ch of Array.from(token)){if(x.measureText(row+ch).width>540){draw(row.trimEnd());row='';}if(row||ch.trim())row+=ch;}}draw(row.trimEnd());}
+  }
+  const height=Math.ceil(y+24),pixels=x.getImageData(0,0,576,height).data;let top=0;outer:for(;top<height;top++)for(let col=0;col<576;col++)if(pixels[(top*576+col)*4]<128)break outer;
+  const out=document.createElement('canvas');out.width=576;out.height=height-top;out.getContext('2d').drawImage(c,0,-top);out.mmAlignment=0;return out;
+ }
+ function bytes(c,{feedLines=3}={}){if(!Number.isInteger(feedLines)||feedLines<0||feedLines>3)throw Error('Проверьте подачу бумаги');const chunks=[new Uint8Array([27,64,27,97,c.mmAlignment===0?0:1])];let len=5;for(let y=0;y<c.height;y+=1536){const h=Math.min(1536,c.height-y),d=c.getContext('2d').getImageData(0,y,576,h);const part=T.raster(T.dither(d.data,576,h),576,h);chunks.push(part);len+=part.length;}const end=new Uint8Array(feedLines+4);end.fill(10,0,feedLines);end.set([29,86,66,0],feedLines);chunks.push(end);len+=end.length;const out=new Uint8Array(len);let i=0;for(const b of chunks){out.set(b,i);i+=b.length;}return out;}
  let acknowledgements=[];try{acknowledgements=JSON.parse(localStorage.getItem('mm-print-acks')||'[]');if(!Array.isArray(acknowledgements))acknowledgements=[];}catch(e){}
  function remember(name,args){acknowledgements=acknowledgements.filter(a=>a.args.p_job!==args.p_job);acknowledgements.push({name,args});try{localStorage.setItem('mm-print-acks',JSON.stringify(acknowledgements));}catch(e){}}
  async function flushAcks(){for(const a of [...acknowledgements]){try{await MM.rpc(a.name,a.args);acknowledgements=acknowledgements.filter(x=>x!==a);try{localStorage.setItem('mm-print-acks',JSON.stringify(acknowledgements));}catch(e){}}catch(e){break;}}}

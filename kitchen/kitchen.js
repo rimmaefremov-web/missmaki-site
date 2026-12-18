@@ -38,6 +38,16 @@
  }
  function button(text,fn,cls,disabled=false){const b=el('button',text,cls);b.disabled=mutation||disabled;b.onclick=()=>act(fn);return b;}
  async function act(fn){if(mutation)return;mutation=true;render();try{await fn();await refresh();}catch(e){error(e);}finally{mutation=false;render();}}
+ function orderSheet(order){
+  const sheet=el('section',undefined,'kitchen-ticket');
+  for(const block of MMKitchenOrder.blocks(order)){
+   if(block.role==='rule'){sheet.append(el('hr'));continue;}
+   const line=el(block.role==='order'?'h2':'p',undefined,'ticket-'+block.role);
+   if(block.role==='phone'){const a=el('a',block.text);a.href='tel:'+order.phone.replace(/[^+\d]/g,'');line.append(a);}else line.textContent=block.text;
+   sheet.append(line);
+  }
+  return sheet;
+ }
  function historyCard(r,fullCard){
   const shell=el('details',undefined,'history-card '+r.status),summary=el('summary',undefined,'history-summary');
   shell.dataset.orderId=r.id;shell.open=expandedHistory.has(r.id);
@@ -50,10 +60,10 @@
   else if(r.minutes){const accepted=new Date(r.updated_at);ready=`${r.minutes} мин`;if(r.status==='accepted'&&Number.isFinite(accepted.getTime()))ready+=' · ≈ '+new Date(accepted.getTime()+r.minutes*60000).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Moscow'});}
   else ready=r.status==='new'?'Ожидает подтверждения':r.status==='completed'?'Выполнен':r.status==='rejected'?'Отклонён':'Нет отметки времени';
   summary.append(el('span',(r.fulfillment==='pickup'?'Самовывоз':'Доставка')+' · '+ready,'history-receiving'));
-  const items=Array.isArray(r.items)?r.items:[],list=el('span',undefined,'history-items');
-  for(const item of items.slice(0,6)){const line=el('span',undefined,'history-item');line.append(el('span',item.name),el('strong',`×${item.quantity}`));list.append(line);}summary.append(list);
+  const presentation=MMKitchenOrder.parts(r),items=[...presentation.main.map(MMKitchenOrder.itemText),...(presentation.gift?[presentation.gift]:[]),...presentation.extras.map(MMKitchenOrder.itemText)],list=el('span',undefined,'history-items');
+  for(const item of items.slice(0,6))list.append(el('span',item,'history-item'));summary.append(list);
   const amount=el('span',undefined,'history-amount');amount.append(el('strong',`${r.total} ₽`));if(r.pickup_number)amount.append(el('span',`Ячейка №${r.pickup_number}`));summary.append(amount);
-  if((r.comment||'').trim())summary.append(el('span','Комментарий: '+r.comment,'history-comment'));
+  if(presentation.comment)summary.append(el('span','Комментарий: '+presentation.comment,'history-comment'));
   const hint=el('span',undefined,'history-hint');const updateHint=()=>{hint.textContent=shell.open?'Свернуть':items.length>6?`Ещё ${items.length-6} поз. · Нажмите для полного состава`:'Нажмите для полной информации';};updateHint();summary.append(hint);
   const body=el('div',undefined,'history-full');body.append(fullCard);shell.append(summary,body);
   shell.addEventListener('toggle',()=>{if(!shell.isConnected)return;if(shell.open)expandedHistory.add(r.id);else expandedHistory.delete(r.id);updateHint();});return shell;
@@ -66,18 +76,12 @@
   $('more').hidden=!['history','reviews','accepted','rejected'].includes(tab)||rows.length<limit;
   for(const r of rows){
    const review=tab==='reviews',card=el('article',undefined,'card '+r.status);
-   card.append(el('h2',review?`${r.name} · ${'★'.repeat(r.rating)}`:`Заказ №${r.number} · ${labels[r.status]}`));
+   if(review)card.append(el('h2',`${r.name} · ${'★'.repeat(r.rating)}`));
    if(r.is_test)card.append(el('strong',review?'Тестовый отзыв — скрыт от посетителей':'ТЕСТ — НЕ ГОТОВИТЬ'));
-   card.append(el('p',new Date(r.created_at).toLocaleString('ru-RU')));
+   if(review)card.append(el('p',new Date(r.created_at).toLocaleString('ru-RU')));
    if(review){card.append(el('p',r.body),el('p',labels[r.status]));}
    else{
-    if((r.name||'').trim())card.append(el('p',r.name));if((r.phone||'').trim()){const tel=el('a',r.phone);tel.href='tel:'+r.phone.replace(/[^+\d]/g,'');card.append(tel);}
-    card.append(el('p',(r.fulfillment==='pickup'?'Самовывоз':'Доставка: '+r.area)+' · '+r.address));
-    if(r.pickup_number)card.append(el('strong',`📦 Ячейка самовывоза: №${r.pickup_number}`));
-    if(r.timing==='preorder'){card.append(el('strong','ПРЕДЗАКАЗ','preorder-badge'));const date=/^\d{4}-\d{2}-\d{2}$/.test(r.requested_date||'')?r.requested_date.split('-').reverse().join('.'):r.requested_date;card.append(el('p',`Дата и время: ${date} к ${(r.requested_time||'').slice(0,5)}`,'preorder-schedule'));}
-    for(const i of r.items)card.append(el('p',`${i.name} × ${i.quantity} · ${i.price} ₽`));
-    card.append(el('p',`Доставка: ${r.delivery} ₽ · Итого: ${r.total} ₽`),el('p',r.payment),el('p',r.comment));
-    if(r.minutes&&r.timing!=='preorder')card.append(el('strong',`Ожидание ${r.minutes} минут`));
+    card.append(orderSheet(r),el('p',labels[r.status]||r.status,'order-state'));
    }
    const actions=el('div',undefined,'actions');
    if(review){for(const [status,label] of [['approved','ПРИНЯТЬ'],['rejected','ОТКЛОНИТЬ']])actions.append(button(label,async()=>{if(r.status===status)return;if(r.status!=='pending'&&!window.confirm(`Изменить решение: ${labels[r.status]} → ${labels[status]}?`))return;await MM.rpc('moderate_review',{p_id:r.id,p_status:status,p_version:r.version});},status==='rejected'?'reject':'',r.status===status));}

@@ -15,11 +15,11 @@ async function mock(page,{staff=false,offline=false}={}){
  await page.route('**/shared/vendor/supabase.js',r=>r.fulfill({contentType:'application/javascript',body:'window.supabase={createClient:()=>window.__client};'}));
 }
 test('staff panel, every wait button, refusal and moderation',async({page})=>{
- page.on('dialog',dialog=>dialog.accept());await mock(page,{staff:true});await page.goto('/kitchen/');await expect(page.getByRole('heading',{name:/Заказ №42/})).toBeVisible();await page.locator('#sound').click();
+ page.on('dialog',dialog=>dialog.accept());await mock(page,{staff:true});await page.goto('/kitchen/');await expect(page.getByRole('heading',{name:/ЗАКАЗ № 42/})).toBeVisible();await page.locator('#sound').click();
  for(const m of [15,30,45,60,90,120,150,180]){
   await page.getByRole('button',{name:m+' минут',exact:true}).click();await page.getByRole('button',{name:'Принятые',exact:true}).click();await expect(page.getByText('Ожидание '+m+' минут',{exact:true})).toBeVisible();await expect(page.locator('#alarm-status')).toContainText('Ждём новые заказы');
  }
- await page.getByRole('button',{name:'ОТКАЗ',exact:true}).click();await page.getByRole('button',{name:'Отклонённые',exact:true}).click();await expect(page.getByRole('heading',{name:/Заказ №42 · Отклонён/})).toBeVisible();
+ await page.getByRole('button',{name:'ОТКАЗ',exact:true}).click();await page.getByRole('button',{name:'Отклонённые',exact:true}).click();await expect(page.getByRole('heading',{name:/ЗАКАЗ № 42/})).toBeVisible();
  await page.getByRole('button',{name:'Отзывы',exact:true}).click();await page.getByRole('button',{name:'ПРИНЯТЬ',exact:true}).click();await expect(page.getByText('Опубликован',{exact:true})).toBeVisible();await page.getByRole('button',{name:'ОТКЛОНИТЬ',exact:true}).click();await expect(page.getByText('Отклонён',{exact:true})).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
@@ -127,8 +127,8 @@ test('failed or malformed order submission never claims success and retains the 
 });
 
 test('test orders leave operational queue without deletion and test reviews remain visible to staff',async({page})=>{
- await mock(page,{staff:true});page.on('dialog',d=>d.accept());await page.goto('/kitchen/');await page.evaluate(()=>window.__fake.finalFeatures=true);await page.locator('#logout').click();await page.locator('#email').fill('admin@example.invalid');await page.locator('#password').fill('fixture-password');await page.getByRole('button',{name:'Войти',exact:true}).click();await expect(page.getByRole('heading',{name:/Заказ №42/})).toBeVisible();
- await page.getByRole('button',{name:'Пометить как тест',exact:true}).click();await expect(page.getByRole('heading',{name:/Заказ №42/})).toHaveCount(0);await expect(page.locator('#summary')).toContainText('Новых заказов: 0');
+ await mock(page,{staff:true});page.on('dialog',d=>d.accept());await page.goto('/kitchen/');await page.evaluate(()=>window.__fake.finalFeatures=true);await page.locator('#logout').click();await page.locator('#email').fill('admin@example.invalid');await page.locator('#password').fill('fixture-password');await page.getByRole('button',{name:'Войти',exact:true}).click();await expect(page.getByRole('heading',{name:/ЗАКАЗ № 42/})).toBeVisible();
+ await page.getByRole('button',{name:'Пометить как тест',exact:true}).click();await expect(page.getByRole('heading',{name:/ЗАКАЗ № 42/})).toHaveCount(0);await expect(page.locator('#summary')).toContainText('Новых заказов: 0');
  await page.getByRole('button',{name:'История заказов',exact:true}).click();await page.locator('.history-summary').click();await expect(page.getByText('ТЕСТ — НЕ ГОТОВИТЬ',{exact:true})).toBeVisible();await page.getByRole('button',{name:'Отзывы',exact:true}).click();await page.getByRole('button',{name:'Пометить как тест',exact:true}).click();await expect(page.getByRole('button',{name:'Снять отметку теста',exact:true})).toBeVisible();
 });
 
@@ -157,13 +157,13 @@ test('pickup confirmation shows its permanent cell; scheduled pickup uses the ch
  await expect(page.locator('#pickup-confirmation')).toBeHidden();
 });
 test('kitchen shows the same cell and requested pickup time without release buttons',async({page})=>{
- await mock(page,{staff:true});await page.goto('/kitchen/');await page.evaluate(()=>Object.assign(window.__fake,{fulfillment:'pickup',status:'accepted',pickupNumber:6,timing:'preorder',requestedDate:'2026-11-05',requestedTime:'18:30:00'}));await page.locator('#refresh').click();await page.getByRole('button',{name:'Принятые',exact:true}).click();await expect(page.getByText('📦 Ячейка самовывоза: №6',{exact:true})).toBeVisible();await expect(page.getByText('Дата и время: 05.11.2026 к 18:30',{exact:true})).toBeVisible();expect(await page.getByRole('button',{name:/освободить ячейку/i}).count()).toBe(0);
+ await mock(page,{staff:true});await page.goto('/kitchen/');await page.evaluate(()=>Object.assign(window.__fake,{fulfillment:'pickup',status:'accepted',pickupNumber:6,timing:'preorder',requestedDate:'2026-11-05',requestedTime:'18:30:00'}));await page.locator('#refresh').click();await page.getByRole('button',{name:'Принятые',exact:true}).click();await expect(page.getByText('ЯЧЕЙКА № 6',{exact:true})).toBeVisible();await expect(page.getByText('Дата и время: 05.11.2026 к 18:30',{exact:true})).toBeVisible();expect(await page.getByRole('button',{name:/освободить ячейку/i}).count()).toBe(0);
 });
 
 for(const fulfillment of ['delivery','pickup'])test(`preorder ${fulfillment}: only accept/reject, unchanged schedule and server-success alarm resolution`,async({page})=>{
  await mock(page,{staff:true});await page.goto('/kitchen/');
  await page.evaluate(fulfillment=>Object.assign(window.__fake,{fulfillment,timing:'preorder',requestedDate:'2026-11-26',requestedTime:'18:30:00',finalFeatures:true}),fulfillment);await page.locator('#refresh').click();
- const card=page.locator('.card');await expect(card.getByText('ПРЕДЗАКАЗ',{exact:true})).toBeVisible();await expect(card).toContainText('26.11.2026 к 18:30');await expect(card).toContainText(fulfillment==='pickup'?'Самовывоз':'Доставка');
+ const card=page.locator('.card');await expect(card.getByText('ПРЕДЗАКАЗ',{exact:true})).toBeVisible();await expect(card).toContainText('26.11.2026 к 18:30');await expect(card).toContainText(fulfillment==='pickup'?'САМОВЫВОЗ':'ДОСТАВКА');
  await expect(card.locator('.actions button')).toHaveCount(2);await expect(card.getByRole('button',{name:'Принять',exact:true})).toHaveClass(/preorder-accept/);await expect(card.getByRole('button',{name:'Отклонить',exact:true})).toHaveClass(/preorder-reject/);
  await page.evaluate(()=>window.__fake.failStatus=true);await card.getByRole('button',{name:'Принять',exact:true}).click();await expect(page.locator('#error')).toContainText('Сервер не принял');await expect(card).toBeVisible();
  await page.evaluate(()=>window.__fake.failStatus=false);await card.getByRole('button',{name:'Принять',exact:true}).click();await expect(page.locator('#cards .card')).toHaveCount(0);
@@ -210,7 +210,7 @@ async function historyFixture(page){
 test('compact history fits four portrait-tablet cards with quantities, extras and latest-first ordering',async({page})=>{
  await page.setViewportSize({width:600,height:960});await historyFixture(page);
  await expect(page.locator('.history-number')).toHaveText(['№104','№103','№102','№101']);
- const first=page.locator('.history-summary').first();await expect(first).toContainText('Соевый соус');await expect(first).toContainText('Палочки');await expect(first).toContainText('×4');await expect(first).toContainText('Без огурца');await expect(first).toContainText('1140 ₽');await expect(first).toContainText('≈ 14:35');
+ const first=page.locator('.history-summary').first();await expect(first).toContainText('Соевый соус');await expect(first).toContainText('Палочки');await expect(first).toContainText('4 пары');await expect(first).toContainText('Без огурца');await expect(first).toContainText('1140 ₽');await expect(first).toContainText('≈ 14:35');
  await expect(page.locator('.history-summary').nth(1)).toContainText('ПРЕДЗАКАЗ');await expect(page.locator('.history-summary').nth(1)).toContainText('26.11.2026 к 18:30');
  await page.evaluate(()=>document.getElementById('cards').scrollIntoView({block:'start',behavior:'instant'}));
  const boxes=await page.locator('.history-card').evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,bottom:r.bottom,width:r.width};}));expect(Math.abs(boxes[0].y-boxes[1].y)).toBeLessThan(2);expect(boxes[1].x).toBeGreaterThan(boxes[0].x);expect(boxes[2].y).toBeGreaterThan(boxes[0].y);for(const b of boxes){expect(b.y).toBeGreaterThanOrEqual(0);expect(b.bottom).toBeLessThanOrEqual(960);}
@@ -219,9 +219,9 @@ test('compact history fits four portrait-tablet cards with quantities, extras an
  await page.setViewportSize({width:390,height:844});const cols=await page.locator('#cards').evaluate(n=>getComputedStyle(n).gridTemplateColumns.split(' ').length);expect(cols).toBe(1);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
 test('history disclosure reveals all items and actions, survives updates, and leaves operational tabs unchanged',async({page})=>{
- await page.setViewportSize({width:600,height:960});await historyFixture(page);const large=page.locator('.history-card[data-order-id="h101"]');await expect(large.locator('.history-hint')).toContainText('Ещё 6 поз.');await large.locator(':scope > summary').click();await expect(large.locator('.history-full')).toContainText('Дополнительный ингредиент 6 × 7');for(const m of [15,30,45,60,90,120,150,180])await expect(large.getByRole('button',{name:m+' минут',exact:true})).toBeVisible();
+ await page.setViewportSize({width:600,height:960});await historyFixture(page);const large=page.locator('.history-card[data-order-id="h101"]');await expect(large.locator('.history-hint')).toContainText('Ещё 6 поз.');await large.locator(':scope > summary').click();await expect(large.locator('.history-full')).toContainText('Дополнительный ингредиент 6 — 7 шт.');for(const m of [15,30,45,60,90,120,150,180])await expect(large.getByRole('button',{name:m+' минут',exact:true})).toBeVisible();
  expect(await page.evaluate(()=>__fake.calls.filter(x=>x.name==='order_status').length)).toBe(0);await page.evaluate(()=>__fake.orderStates.find(x=>x.id==='h104').comment='Обновлённый комментарий');await page.locator('#refresh').click();await expect(large).toHaveAttribute('open','');await large.locator(':scope > summary').focus();await page.keyboard.press('Enter');await expect(large).not.toHaveAttribute('open','');
- await page.getByRole('button',{name:'Новые',exact:true}).click();await expect(page.locator('#cards')).not.toHaveClass(/history-grid/);await expect(page.locator('.history-card')).toHaveCount(0);const card=page.locator('.card');expect(await card.evaluate(n=>getComputedStyle(n).paddingTop)).toBe('22px');expect(await card.locator('h2').evaluate(n=>getComputedStyle(n).fontSize)).toBe('24px');for(const m of [15,30,45,60,90,120,150,180])await expect(card.getByRole('button',{name:m+' минут',exact:true})).toBeVisible();await card.getByRole('button',{name:'15 минут',exact:true}).click();expect(await page.evaluate(()=>__fake.orderStates.find(x=>x.id==='h102').status)).toBe('accepted');
+ await page.getByRole('button',{name:'Новые',exact:true}).click();await expect(page.locator('#cards')).not.toHaveClass(/history-grid/);await expect(page.locator('.history-card')).toHaveCount(0);const card=page.locator('.card');expect(await card.evaluate(n=>getComputedStyle(n).paddingTop)).toBe('22px');expect(await card.locator('h2').evaluate(n=>parseFloat(getComputedStyle(n).fontSize))).toBeGreaterThanOrEqual(28);for(const m of [15,30,45,60,90,120,150,180])await expect(card.getByRole('button',{name:m+' минут',exact:true})).toBeVisible();await card.getByRole('button',{name:'15 минут',exact:true}).click();expect(await page.evaluate(()=>__fake.orderStates.find(x=>x.id==='h102').status)).toBe('accepted');
 });
 
 test('waiting screen is accessible, reacquires wake lock, recovers status and keeps confirmation offline',async({page})=>{
