@@ -82,6 +82,6 @@ begin
 end $$;
 revoke all on function mm_push.admin(), public.mm_push_config(),public.mm_push_enroll(jsonb),public.mm_push_disable(text),public.mm_push_test(text),public.mm_push_claim(),public.mm_push_can_send(uuid),public.mm_push_result(uuid,text) from public,anon,authenticated;
 grant execute on function public.mm_push_config(),public.mm_push_enroll(jsonb),public.mm_push_disable(text),public.mm_push_test(text) to authenticated;
-grant execute on function public.mm_push_claim(),public.mm_push_result(uuid,text) to service_role;
+grant execute on function public.mm_push_claim(),public.mm_push_can_send(uuid),public.mm_push_result(uuid,text) to service_role;
 notify pgrst,'reload schema';
 commit;
