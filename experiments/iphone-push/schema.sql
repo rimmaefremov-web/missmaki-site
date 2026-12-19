@@ -71,9 +71,9 @@ create or replace function public.mm_push_claim() returns jsonb language sql sec
  select coalesce(jsonb_agg(jsonb_build_object('id',a.id,'device',a.device_id,'event',a.event_key,'kind',p.kind,'number',p.number,'total',p.total,'fulfillment',p.fulfillment,'subscription',d.subscription)),'[]'::jsonb)
  from claimed a join pending p using(device_id,event_key) join mm_push.devices d on d.id=a.device_id
 $$;
-create or replace function public.mm_push_can_send(p_id uuid) returns boolean language sql stable security definer set search_path='' as $
+create or replace function public.mm_push_can_send(p_id uuid) returns boolean language sql stable security definer set search_path='' as $$
  select exists(select 1 from mm_push.deliveries a join mm_push.devices d on d.id=a.device_id join public.staff s on s.user_id=d.owner and s.role='admin' where a.id=p_id and a.result='claimed' and exists(select 1 from mm_push.config where enabled) and (a.event_key like 'test:%' or exists(select 1 from public.orders o where not o.is_test and (a.event_key='order:'||o.id||':new' or (a.event_key='order:'||o.id||':reminder' and o.status='new')))))
-$;
+$$;
 create or replace function public.mm_push_result(p_id uuid,p_result text) returns void language plpgsql security definer set search_path='' as $$
 begin
  if p_result not in ('sent','expired','failed','skipped') then raise exception 'Invalid result';end if;
