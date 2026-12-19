@@ -176,6 +176,8 @@ def main():
         state=admin.sql("select (public.print_features()->>'courier')::text ready, (not has_function_privilege('anon','public.print_courier(uuid,uuid)','execute') and not has_function_privilege('anon','public.print_claim_v2(uuid,uuid,boolean)','execute') and not has_function_privilege('authenticated','missmaki_guard.claim_print_job(uuid,uuid,boolean,boolean)','execute'))::text restricted")
         if state!=[{'ready':'true','restricted':'true'}]:raise Failure('Courier print API verification failed')
         print('Courier print API and restricted access verified without creating orders')
+    from install_push import install
+    install(admin,http,CFG,ROOT,Failure,literal)
     print('Server policy verified; frontend deployment may proceed')
 if __name__=='__main__':
     try:main()

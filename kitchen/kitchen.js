@@ -106,7 +106,7 @@
   try{const member=await MM.rpc('is_staff');if(epoch!==sessionEpoch)return;if(!member)throw Error('Доступ только для сотрудников. Обратитесь к владельцу');try{const capabilities=await MM.rpc('kitchen_capabilities');finalFeatures=capabilities?.testRecords===true;}catch(e){if(e.code!=='PGRST202')throw e;}if(epoch!==sessionEpoch)return;authorized=true;$('workspace').hidden=false;$('login').hidden=true;stop=MM.subscribe(refresh,(ok,e)=>{health(ok);if(e)error(e);});}catch(e){error(e);}
  }
  $('login-form').onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;try{const {data,error:e}=await MM.client().auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(e)throw e;$('password').value='';await session(data.session);}catch(e){error(e);}finally{b.disabled=false;}};
- $('logout').onclick=async()=>{try{const {error:e}=await MM.client().auth.signOut();if(e)throw e;sessionId=undefined;await session(null);}catch(e){error(e);}};
+ $('logout').onclick=async()=>{try{try{await window.MMPushDisable?.();}catch(_){/* Never block logout on notification service. */}const {error:e}=await MM.client().auth.signOut();if(e)throw e;sessionId=undefined;await session(null);}catch(e){error(e);}};
  $('refresh').onclick=()=>refresh().catch(e=>{health(false);error(e);});
  $('more').onclick=()=>{limit+=100;refresh().catch(error);};
  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;limit=100;render();refresh().catch(error);});

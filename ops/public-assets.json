@@ -72,6 +72,7 @@
   "kitchen/printer-test.html",
   "kitchen/printer-test.js",
   "kitchen/printing.js",
+  "kitchen/push.js",
   "kitchen/sw.js",
   "missmaki-apple-touch-icon.png",
   "missmaki-favicon-192.png",
