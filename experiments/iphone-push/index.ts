@@ -2,14 +2,17 @@
 import webpush from "npm:web-push@3.6.7";
 import {createClient} from "npm:@supabase/supabase-js@2.49.4";
 const env=(k:string)=>{const v=Deno.env.get(k);if(!v)throw new Error("Missing "+k);return v;};
-const secret=env("MM_PUSH_CRON_SECRET");
 const db=createClient(env("SUPABASE_URL"),env("SUPABASE_SERVICE_ROLE_KEY"),{auth:{persistSession:false,autoRefreshToken:false}});
-webpush.setVapidDetails(env("MM_PUSH_SUBJECT"),env("MM_PUSH_PUBLIC"),env("MM_PUSH_PRIVATE"));
 const endpoint=/^https:\/\/web\.push\.apple\.com\/[A-Za-z0-9._~%/-]+$/;
 Deno.serve(async (req)=>{
- if(req.method!=="POST"||req.headers.get("authorization")!=="Bearer "+secret)return new Response("Forbidden",{status:403});
+ if(req.method!=="POST")return new Response("Forbidden",{status:403});
+ let token:string;try{const body=await req.json();token=body.token;if(typeof token!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(token))throw Error();}catch{return new Response("Forbidden",{status:403});}
+ const worker=await db.rpc("mm_push_worker",{p_token:token});
+ if(worker.error||!worker.data)return new Response("Forbidden",{status:403});
+ try{webpush.setVapidDetails("https://missmaki.ru",worker.data.public_key,worker.data.private_key);}catch{return new Response("Configuration failed",{status:500});}
  const {data,error}=await db.rpc("mm_push_claim");
- if(error)return new Response("Claim failed",{status:500});
+ if(error||!Array.isArray(data))return new Response("Claim failed",{status:500});
+ const heartbeat=await db.rpc("mm_push_heartbeat",{p_token:token});if(heartbeat.error)return new Response("Heartbeat failed",{status:500});
  let sent=0,failed=0;
  for(let i=0;i<data.length;i+=5)await Promise.all(data.slice(i,i+5).map(async (j:any)=>{
   let result="failed";
