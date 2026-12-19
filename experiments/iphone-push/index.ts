@@ -14,6 +14,9 @@ Deno.serve(async (req)=>{
  for(let i=0;i<data.length;i+=5)await Promise.all(data.slice(i,i+5).map(async (j:any)=>{
   let result="failed";
   try{
+   const check=await db.rpc("mm_push_can_send",{p_id:j.id});
+   if(check.error)throw new Error("Preflight failed");
+   if(!check.data){await db.rpc("mm_push_result",{p_id:j.id,p_result:"skipped"});return;}
    if(!endpoint.test(j.subscription?.endpoint||""))throw new Error("Unsupported push service");
    const test=j.kind==="test";
    const title=test?"MissMaki · Проверка":j.kind==="reminder"?"MissMaki · Заказ ожидает":"MissMaki · Новый заказ";
