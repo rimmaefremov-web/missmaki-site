@@ -71,13 +71,16 @@ create or replace function public.mm_push_claim() returns jsonb language sql sec
  select coalesce(jsonb_agg(jsonb_build_object('id',a.id,'device',a.device_id,'event',a.event_key,'kind',p.kind,'number',p.number,'total',p.total,'fulfillment',p.fulfillment,'subscription',d.subscription)),'[]'::jsonb)
  from claimed a join pending p using(device_id,event_key) join mm_push.devices d on d.id=a.device_id
 $$;
+create or replace function public.mm_push_can_send(p_id uuid) returns boolean language sql stable security definer set search_path='' as $
+ select exists(select 1 from mm_push.deliveries a join mm_push.devices d on d.id=a.device_id join public.staff s on s.user_id=d.owner and s.role='admin' where a.id=p_id and a.result='claimed' and exists(select 1 from mm_push.config where enabled) and (a.event_key like 'test:%' or exists(select 1 from public.orders o where not o.is_test and (a.event_key='order:'||o.id||':new' or (a.event_key='order:'||o.id||':reminder' and o.status='new')))))
+$;
 create or replace function public.mm_push_result(p_id uuid,p_result text) returns void language plpgsql security definer set search_path='' as $$
 begin
- if p_result not in ('sent','expired','failed') then raise exception 'Invalid result';end if;
+ if p_result not in ('sent','expired','failed','skipped') then raise exception 'Invalid result';end if;
  if p_result='expired' then delete from mm_push.devices where id=(select device_id from mm_push.deliveries where id=p_id and result='claimed');
  else update mm_push.deliveries set result=p_result where id=p_id and result='claimed';end if;
 end $$;
-revoke all on function mm_push.admin(), public.mm_push_config(),public.mm_push_enroll(jsonb),public.mm_push_disable(text),public.mm_push_test(text),public.mm_push_claim(),public.mm_push_result(uuid,text) from public,anon,authenticated;
+revoke all on function mm_push.admin(), public.mm_push_config(),public.mm_push_enroll(jsonb),public.mm_push_disable(text),public.mm_push_test(text),public.mm_push_claim(),public.mm_push_can_send(uuid),public.mm_push_result(uuid,text) from public,anon,authenticated;
 grant execute on function public.mm_push_config(),public.mm_push_enroll(jsonb),public.mm_push_disable(text),public.mm_push_test(text) to authenticated;
 grant execute on function public.mm_push_claim(),public.mm_push_result(uuid,text) to service_role;
 notify pgrst,'reload schema';
