@@ -87,12 +87,12 @@ create table if not exists mm_push.worker(
  singleton boolean primary key default true check(singleton), token text not null, private_key text not null, public_key text not null, heartbeat timestamptz, installed boolean not null default false);
 alter table mm_push.worker enable row level security;
 revoke all on mm_push.worker from public,anon,authenticated;
-create or replace function public.mm_push_worker(p_token text) returns jsonb language sql security definer set search_path='' as $
+create or replace function public.mm_push_worker(p_token text) returns jsonb language sql security definer set search_path='' as $$
  select jsonb_build_object('private_key',private_key,'public_key',public_key) from mm_push.worker where singleton and token=p_token
-$;
-create or replace function public.mm_push_heartbeat(p_token text) returns void language sql security definer set search_path='' as $
+$$;
+create or replace function public.mm_push_heartbeat(p_token text) returns void language sql security definer set search_path='' as $$
  update mm_push.worker set heartbeat=clock_timestamp() where singleton and token=p_token
-$;
+$$;
 revoke all on function public.mm_push_worker(text),public.mm_push_heartbeat(text) from public,anon,authenticated;
 grant execute on function public.mm_push_worker(text),public.mm_push_heartbeat(text) to service_role;
 notify pgrst,'reload schema';

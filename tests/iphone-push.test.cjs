@@ -13,6 +13,13 @@ test('iPhone push: isolated permissions, disabled by default, order deduplicatio
   await db.exec("create role anon;create role authenticated;create role service_role;create schema auth;create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;create table public.staff(user_id uuid primary key, role text not null);create table public.orders(id uuid primary key default gen_random_uuid(),number bigint generated always as identity,total integer,fulfillment text,status text,is_test boolean,created_at timestamptz not null default now());");
   await db.query("insert into public.staff values($1,'admin'),($2,'employee')",[admin,employee]);
   const migration=fs.readFileSync('experiments/iphone-push/schema.sql','utf8');await db.exec(migration);await db.exec(migration);
+  await db.exec("insert into mm_push.worker(token,private_key,public_key) values('fixture-token','fixture-private','fixture-public')");
+  await role('anon');await assert.rejects(db.query("select public.mm_push_worker('fixture-token')"),/permission denied/);
+  await role('authenticated',admin);await assert.rejects(db.query("select public.mm_push_worker('fixture-token')"),/permission denied/);
+  await role('service_role');assert.equal(await scalar("select public.mm_push_worker('wrong')"),null);
+  assert.equal((await scalar("select public.mm_push_worker('fixture-token')")).public_key,'fixture-public');
+  await db.query("select public.mm_push_heartbeat('fixture-token')");
+  await root();assert.equal(await scalar("select heartbeat is not null from mm_push.worker"),true);
   await role('authenticated',admin);assert.equal((await scalar('select public.mm_push_config()')).enabled,false);
   await assert.rejects(db.query('select public.mm_push_enroll($1)',[subscription]),/недоступны/);
   await root();await db.exec("update mm_push.config set enabled=true,public_key='fixture'");
