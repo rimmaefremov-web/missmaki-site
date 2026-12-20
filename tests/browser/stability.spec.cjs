@@ -77,8 +77,12 @@ test('stability: kiosk waiting screen survives a virtual eight-hour pause and re
 
 test('stability: kiosk menu body timeout shows retry and recovers on reconnect',async({page})=>{
  await page.clock.install();await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
- await page.addInitScript(()=>{const real=fetch;window.__stallMenu=true;window.fetch=(url,options)=>__stallMenu&&String(url)===new URL('./',location.href).href?Promise.resolve({ok:true,text:()=>new Promise((_,reject)=>options.signal.addEventListener('abort',()=>reject(Error('timeout'))))}):real(url,options);});
- await page.goto('/kiosk.html');await page.clock.runFor(21000);await page.locator('#open-menu').click();await expect(page.getByRole('button',{name:'Не удалось загрузить меню. Повторить'})).toBeVisible();
+ await page.addInitScript(()=>{const real=fetch;window.__stallMenu=true;window.__menuBodyStarted=false;window.fetch=(url,options)=>__stallMenu&&String(url)===new URL('./',location.href).href?Promise.resolve({ok:true,text:()=>new Promise((_,reject)=>{window.__menuBodyStarted=true;const fail=()=>reject(Error('timeout'));if(options.signal.aborted)fail();else options.signal.addEventListener('abort',fail,{once:true});})}):real(url,options);});
+ await page.goto('/kiosk.html');
+ // Wait for both fetch headers and the stalled body read before accelerating virtual time.
+ // Real fetch rejects body reads even if the signal was already aborted.
+ await page.waitForFunction(()=>window.__menuBodyStarted===true);
+ await page.clock.runFor(21000);await page.locator('#open-menu').click();await expect(page.getByRole('button',{name:'Не удалось загрузить меню. Повторить'})).toBeVisible();
  await page.evaluate(()=>{__stallMenu=false;window.dispatchEvent(new Event('online'));});await expect(page.frameLocator('#menu iframe').locator('#menu .item').first()).toBeVisible();
 });
 
