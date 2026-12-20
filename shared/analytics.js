@@ -4,7 +4,14 @@
  const hostOK=['missmaki.ru','www.missmaki.ru'].includes(location.hostname)||(window.MM_ANALYTICS_TEST===true&&['127.0.0.1','localhost'].includes(location.hostname));
  if(!hostOK||window.top!==window.self||!['/','/index.html'].includes(location.pathname)||window.MMAnalytics)return;
  const counter=114705499,key='mm-analytics-consent-v1',age=180*86400000;
- let allowed=false,started=false,active=false,dbPromise,observer,panel,note;
+ const src='https://mc.yandex.ru/metrika/tag.js?id='+counter, optOut='disableYaCounter'+counter;
+ let allowed=false,active=false,stopped=false,refusedHere=false,loading=null,loads=0,expiryTimer=null,expiresAt=0,dbPromise,observer,panel,note;
+ function savedConsent(){
+  return safe(()=>{const s=JSON.parse(localStorage.getItem(key));const elapsed=Date.now()-s?.at;
+   const current=s&&['accepted','rejected'].includes(s.value)&&typeof s.at==='number'&&elapsed>=0&&elapsed<age;
+   expiresAt=current&&s.value==='accepted'?s.at+age:0;return current?s.value:null;
+  })||null;
+ }
  const safe=fn=>{try{return fn();}catch(e){return undefined;}};
  const catalogue=new Map(),display=new Map();
  for(const [local,sku] of Object.entries(ORDER_SKUS)){
@@ -15,8 +22,8 @@
  }
  const type=(fulfillment,timing)=>['pickup','delivery'].includes(fulfillment)?(timing==='preorder'?'preorder_':'')+fulfillment:null;
  function items(list,local=false){return (Array.isArray(list)?list:[]).flatMap(x=>{const p=catalogue.get(local?display.get(x.sku):x.sku),q=Number(x.quantity);return p&&Number.isInteger(q)&&q>0&&q<=100? [{...p,quantity:q}]:[];});}
- function call(...args){if(allowed&&active)safe(()=>window.ym?.(counter,...args));}
- function layer(value){if(allowed&&active)safe(()=>window.dataLayer.push(value));}
+ function call(...args){if(allowed&&active&&!window[optOut])safe(()=>window.ym?.(counter,...args));}
+ function layer(value){if(allowed&&active&&!window[optOut])safe(()=>window.dataLayer.push(value));}
  function goal(name,params){layer({event:name,...params});call('reachGoal',name,params);}
  function ecommerce(action,list){if(list.length)layer({ecommerce:{currencyCode:'RUB',[action]:{products:list}}});}
  function database(){
@@ -75,21 +82,64 @@
  function diff(before,after){if(!allowed)return;for(const sku of new Set([...Object.keys(before),...Object.keys(after)])){
   const delta=(after[sku]?.quantity||0)-(before[sku]?.quantity||0);if(delta)ecommerce(delta>0?'add':'remove',items([{sku,quantity:Math.abs(delta)}],true));
  }}
- for(const name of ['add','change']){const original=name==='add'?add:change;const wrapped=function(...args){const before=safe(()=>structuredClone(cart))||safe(()=>JSON.parse(JSON.stringify(cart)));const result=original.apply(this,args);safe(()=>{if(before)diff(before,cart);});return result;};if(name==='add')add=wrapped;else change=wrapped;}
- const originalRender=render;render=function(...args){const result=originalRender.apply(this,args);observe();return result;};
- function enable(){
-  if(started)return;started=true;active=true;
-  // Remove arbitrary query/fragment data before the library can inspect the URL.
-  if(location.search||location.hash){try{history.replaceState(history.state,'',location.pathname);}catch(e){allowed=false;active=false;return;}}
-  window.dataLayer=window.dataLayer||[];
-  const url=location.origin+location.pathname;let referrer='';safe(()=>{referrer=document.referrer?new URL(document.referrer).origin+'/':'';});
-  (function(m,e,t,r,i,k,a){m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments);};m[i].l=1*new Date();for(let j=0;j<document.scripts.length;j++){if(document.scripts[j].src===r)return;}k=e.createElement(t);a=e.getElementsByTagName(t)[0];k.async=true;k.src=r;k.referrerPolicy='origin';a.parentNode.insertBefore(k,a);})(window,document,'script','https://mc.yandex.ru/metrika/tag.js?id=114705499','ym');
-  call('init',{ssr:true,clickmap:true,ecommerce:'dataLayer',referrer,url,accurateTrackBounce:true,trackLinks:true,webvisor:false,trackHash:false,defer:true});
-  call('hit',url,{referer:referrer,title:'MissMaki — доставка роллов'});observe();
+ for(const name of ['add','change']){const original=name==='add'?add:change;const wrapped=function(...args){if(!active)return original.apply(this,args);const before=safe(()=>structuredClone(cart))||safe(()=>JSON.parse(JSON.stringify(cart)));const result=original.apply(this,args);safe(()=>{if(before)diff(before,cart);});return result;};if(name==='add')add=wrapped;else change=wrapped;}
+ const originalRender=render;render=function(...args){const result=originalRender.apply(this,args);if(active)observe();return result;};
+ // Fail closed on expiry, disabled storage, cross-tab revocation or a user opt-out.
+ // Initialization is intentionally NOT put in ym's pre-load queue.
+ function stop(){
+  allowed=false;clearTimeout(expiryTimer);expiryTimer=null;observer?.disconnect();
+  if(loading){loading.remove();loading=null;}
+  if(!active)return;
+  active=false;stopped=true;window[optOut]=true;
+  safe(()=>window.ym?.(counter,'destruct'));
  }
- function decide(value){safe(()=>localStorage.setItem(key,JSON.stringify({value,at:Date.now()})));allowed=value==='accepted';panel.hidden=true;
-  if(allowed){safe(enable);note.textContent=active?'Аналитика разрешена.':'Согласие сохранено. Чтобы возобновить аналитику, откройте сайт заново после завершения заказа.';}
-  else{active=false;observer?.disconnect();safe(()=>window.ym?.(counter,'destruct'));note.textContent='Аналитика отключена. Заказ доступен без неё.';}
+ function scrubLocation(){
+  const hash=['#rolls','#baked','#sets','#sushi','#extras','#reviews','#order'].includes(location.hash)?location.hash:'';
+  if(!location.search&&hash===location.hash)return true;
+  return safe(()=>{history.replaceState(history.state,'',location.pathname+hash);return true;})===true;
+ }
+ function enable(){
+  if(!allowed||active||loading||stopped||loads>=2||window[optOut])return;
+  if(savedConsent()!=='accepted'){stop();return;}
+  if(!scrubLocation()){stop();return;}
+  if(!window.ym)window.ym=function(){(window.ym.a=window.ym.a||[]).push(arguments);};
+  window.ym.l=Date.now();
+  const script=document.createElement('script');loading=script;
+  script.async=true;script.src=src;script.referrerPolicy='origin';
+  script.onerror=()=>{if(loading!==script)return;loads++;loading=null;script.remove();};
+  script.onload=()=>{
+   if(loading!==script)return;
+   loading=null;
+   if(!allowed||savedConsent()!=='accepted'||window[optOut]){stop();return;}
+   // Recheck because navigation or a link click could have added a fragment while loading.
+   if(!scrubLocation()){stop();return;}
+   window.dataLayer=window.dataLayer||[];
+   const url=location.origin+location.pathname;let referrer='';safe(()=>{referrer=document.referrer?new URL(document.referrer).origin+'/':'';});
+   active=true;
+   call('init',{ssr:true,clickmap:true,ecommerce:'dataLayer',referrer,url,accurateTrackBounce:true,trackLinks:true,webvisor:false,trackHash:false,defer:true,disableYtm:true});
+   call('hit',url,{referer:referrer,title:'MissMaki — доставка роллов'});observe();
+  };
+  document.head.append(script);
+ }
+ function syncConsent(retry=false){
+  const value=refusedHere?'rejected':savedConsent();panel.hidden=value!==null;
+  if(value==='accepted'){
+   allowed=true;clearTimeout(expiryTimer);
+   expiryTimer=setTimeout(syncConsent,Math.max(1,Math.min(expiresAt-Date.now(),86400000)));
+   if(!loads||retry)safe(enable);
+  }
+  else stop();
+ }
+ function decide(value){
+  safe(()=>localStorage.setItem(key,JSON.stringify({value,at:Date.now()})));
+  refusedHere=value==='rejected'&&savedConsent()!=='rejected';
+  syncConsent();
+  if(value==='rejected'){
+   // An explicit refusal still takes effect if this browser blocked the storage write.
+   stop();panel.hidden=true;note.textContent='Аналитика отключена. Заказ доступен без неё.';
+  }else if(allowed){
+   note.textContent=stopped?'Согласие сохранено. Чтобы возобновить аналитику, откройте сайт заново после завершения заказа.':'Аналитика разрешена.';
+  }
  }
  window.MMAnalytics={attempt:(id,fulfillment,timing)=>safe(()=>{const kind=type(fulfillment,timing);if(kind)once(id,'attempt',()=>{},false,kind);}),submitted:(...args)=>safe(()=>submitted(...args)),status:(...args)=>safe(()=>status(...args)),begin:()=>formBegin()};
  const footer=document.getElementById('missmaki-footer');if(!footer)return;
@@ -101,6 +151,9 @@
  panel.append(button('Разрешить аналитику',()=>decide('accepted')),button('Без аналитики',()=>decide('rejected')));
  note=document.createElement('p');note.setAttribute('role','status');area.append(panel,button('Настроить аналитические cookies',()=>panel.hidden=!panel.hidden),note);footer.append(area);
  document.getElementById('order')?.addEventListener('focusin',formBegin);document.getElementById('send')?.addEventListener('click',formBegin);
- window.addEventListener('storage',event=>{if(event.key!==key)return;safe(()=>{const s=JSON.parse(event.newValue||'null');allowed=s?.value==='accepted'&&Date.now()-s.at<age;panel.hidden=true;if(allowed)enable();else{active=false;observer?.disconnect();window.ym?.(counter,'destruct');}});});
- safe(()=>{const s=JSON.parse(localStorage.getItem(key));if(s&&Date.now()-s.at>=0&&Date.now()-s.at<age){allowed=s.value==='accepted';panel.hidden=true;if(allowed)enable();}});
+ window.addEventListener('storage',event=>{if(event.key===key||event.key===null)syncConsent();});
+ window.addEventListener('pageshow',event=>syncConsent(event.persisted));
+ window.addEventListener('online',()=>syncConsent(true));
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncConsent(true);});
+ syncConsent();
 })();

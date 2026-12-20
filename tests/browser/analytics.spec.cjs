@@ -1,6 +1,9 @@
 const {test,expect}=require('@playwright/test');
 async function setup(page,{consent=false,blocked=false}={}){
- let loads=0;await page.addInitScript(consent=>{window.MM_ANALYTICS_TEST=true;if(consent)localStorage.setItem('mm-analytics-consent-v1',JSON.stringify({value:'accepted',at:Date.now()}));},consent);
+ let loads=0;
+ // An unexpected network request can never reach the live counter or order service.
+ await page.route('**/*',r=>new URL(r.request().url()).hostname==='127.0.0.1'?r.continue():r.abort());
+ await page.addInitScript(consent=>{window.MM_ANALYTICS_TEST=true;if(consent)localStorage.setItem('mm-analytics-consent-v1',JSON.stringify({value:'accepted',at:Date.now()}));},consent);
  await page.route('**/shared/config.js',r=>r.fulfill({contentType:'application/javascript',body:'window.MISSMAKI_CONFIG={enabled:false};'}));
  await page.route('https://mc.yandex.ru/metrika/tag.js?id=114705499',r=>{loads++;return blocked?r.abort():r.fulfill({contentType:'application/javascript',body:'window.__ymCalls=[];const queued=window.ym?.a||[];window.ym=(...a)=>__ymCalls.push(a);for(const a of queued)ym(...a);'});});return ()=>loads;
 }
@@ -27,4 +30,60 @@ test('analytics: blocked library does not interfere with cart; kiosk and backup 
  const loads=await setup(page,{consent:true,blocked:true});await page.goto('/');await page.evaluate(()=>{add(1);change('1:0',1);});await expect(page.locator('#cart')).toContainText('× 2');expect(loads()).toBe(1);
  await page.goto('/kiosk.html');await page.locator('#open-menu').click();const menu=page.frameLocator('iframe[title="Меню и оформление заказа MissMaki"]');await expect(menu.locator('#send')).toBeAttached();await expect(menu.locator('#mm-analytics-preferences')).toHaveCount(0);expect(loads()).toBe(1);
  for(const path of ['/kitchen/','/kitchen/backup.html']){await page.goto(path);expect(loads()).toBe(1);}
+});
+
+test('analytics: rejection, expired consent and new visitors never load; explicit consent preserves public anchors',async({page})=>{
+ const loads=await setup(page);
+ await page.goto('/?email=PRIVATE#rolls');
+ await page.getByRole('button',{name:'Без аналитики',exact:true}).click();
+ await page.reload();expect(loads()).toBe(0);
+ await page.evaluate(()=>localStorage.setItem('mm-analytics-consent-v1',JSON.stringify({value:'accepted',at:Date.now()-181*86400000})));
+ await page.reload();expect(loads()).toBe(0);
+ const accepted=page.getByRole('button',{name:'Разрешить аналитику',exact:true});
+ await accepted.click();await expect.poll(()=>loads()).toBe(1);
+ await expect.poll(()=>page.evaluate(()=>window.__ymCalls?.filter(x=>x[1]==='hit').length||0)).toBe(1);
+ expect(new URL(page.url()).hash).toBe('#rolls');
+ expect(await page.evaluate(()=>__ymCalls.find(x=>x[1]==='hit')[2])).toBe('http://127.0.0.1:4173/');
+});
+
+test('analytics: revocation in another tab prevents pending init and hit',async({page,context})=>{
+ await setup(page);
+ let release,done;const paused=new Promise(r=>release=r),completed=new Promise(r=>done=r);let pending=false;
+ await page.route('https://mc.yandex.ru/metrika/tag.js?id=114705499',async r=>{
+  pending=true;await paused;
+  try{await r.fulfill({contentType:'application/javascript',body:'window.__ymCalls=[];window.ym=(...a)=>__ymCalls.push(a);'});}catch(e){}finally{done();}
+ });
+ await page.goto('/');
+ await page.getByRole('button',{name:'Разрешить аналитику',exact:true}).click();
+ await expect.poll(()=>pending).toBe(true);
+ const other=await context.newPage();await setup(other,{blocked:true});
+ await other.goto('/');
+ await other.getByRole('button',{name:'Настроить аналитические cookies',exact:true}).click();
+ await other.getByRole('button',{name:'Без аналитики',exact:true}).click();
+ await expect(page.locator('script[src*="mc.yandex.ru/metrika"]')).toHaveCount(0);
+ release();await completed;
+ await expect.poll(()=>page.evaluate(()=>window.__ymCalls?.length||window.ym?.a?.length||0)).toBe(0);
+});
+
+test('analytics: reconnect retries once and reports one initial visit',async({page})=>{
+ await setup(page,{consent:true});
+ let loads=0;await page.route('https://mc.yandex.ru/metrika/tag.js?id=114705499',r=>++loads===1?r.abort():r.fulfill({contentType:'application/javascript',body:'window.__ymCalls=[];window.ym=(...a)=>__ymCalls.push(a);'}));
+ await page.goto('/');
+ await expect(page.locator('script[src*="mc.yandex.ru/metrika"]')).toHaveCount(0);
+ expect(loads).toBe(1);
+ await page.evaluate(()=>dispatchEvent(new Event('online')));
+ await expect.poll(()=>page.evaluate(()=>window.__ymCalls?.filter(x=>x[1]==='hit').length||0)).toBe(1);
+ await page.evaluate(()=>dispatchEvent(new Event('online')));
+ expect(loads).toBe(2);
+ expect(await page.evaluate(()=>window.__ymCalls.filter(x=>x[1]==='hit').length)).toBe(1);
+});
+
+test('analytics: an already-initialized counter stops when consent expires',async({page})=>{
+ await setup(page);
+ await page.addInitScript(()=>localStorage.setItem('mm-analytics-consent-v1',JSON.stringify({value:'accepted',at:Date.now()-180*86400000+3500})));
+ await page.goto('/');
+ await expect.poll(()=>page.evaluate(()=>window.__ymCalls?.filter(x=>x[1]==='hit').length||0)).toBe(1);
+ await expect.poll(()=>page.evaluate(()=>window.disableYaCounter114705499===true)).toBe(true);
+ expect(await page.evaluate(()=>__ymCalls.filter(x=>x[1]==='destruct').length)).toBe(1);
+ await expect(page.getByRole('button',{name:'Разрешить аналитику',exact:true})).toBeVisible();
 });
