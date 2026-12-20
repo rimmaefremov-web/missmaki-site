@@ -50,6 +50,35 @@ class Tests(unittest.TestCase):
   with patch.object(admin,'sql',side_effect=[[],[{'schema':'extensions'}],self.snapshot_parts(cipher)]),patch.object(m,'http',side_effect=api),patch.dict(os.environ,{'MISSMAKI_STORAGE_KEY':'sb_secret_fixture'}):
    with self.assertRaises(m.Failure):m.backup(admin)
    self.assertEqual(calls[1][2],cipher);self.assertFalse(any(c[1]=='DELETE' for c in calls))
+ def test_courier_baseline_is_exact_and_read_only(self):
+  pin='11111111-1111-4111-8111-111111111111'
+  data={'count':1,'data':[{'id':pin,'name':m.CFG['databaseName'],'read_only':False}]}
+  verified={'phone':'10','printing':'15','courier':'true','courier_sha':m.BASELINE_015_SHA}
+  bad=[[],[verified,verified]]+[[dict(verified,**change)] for change in (
+   {'phone':'11'},{'printing':'12'},{'printing':'16'},{'courier':'false'},
+   {'courier_sha':None},{'courier_sha':'0'*64})]
+  with patch.dict(os.environ,{'TATNET_API_KEY':'fixture'},clear=True),patch.dict(m.CFG,{'databaseId':pin}):
+   for rows in [[verified],*bad]:
+    with self.subTest(rows=rows),patch.object(m,'http',return_value=data) as http,patch.object(m.Admin,'sql',return_value=rows) as sql:
+     if rows==[verified]:self.assertEqual(m.Admin().id,pin)
+     else:
+      with self.assertRaisesRegex(m.Failure,'Unexpected database baseline'):m.Admin()
+     http.assert_called_once();sql.assert_called_once_with(m.BASELINE_SQL,False)
+ def test_ambiguous_unpinned_foreign_or_readonly_target_stops_before_query(self):
+  pin='11111111-1111-4111-8111-111111111111'
+  named={'id':pin,'name':m.CFG['databaseName'],'read_only':False}
+  cases=[(None,[named],1),(pin,[dict(named,id='22222222-2222-4222-8222-222222222222')],1),
+         (pin,[dict(named,read_only=True)],1),(pin,[named,named],2),(pin,[named],201)]
+  for pinned,matching,count in cases:
+   with self.subTest(pinned=pinned,matching=matching,count=count),patch.dict(os.environ,{'TATNET_API_KEY':'fixture'},clear=True),patch.dict(m.CFG,{'databaseId':pinned}),patch.object(m,'http',return_value={'count':count,'data':matching}),patch.object(m.Admin,'sql') as sql:
+    with self.assertRaises(m.Failure):m.Admin()
+    sql.assert_not_called()
+ def test_changed_local_courier_file_stops_before_query(self):
+  pin='11111111-1111-4111-8111-111111111111'
+  named={'id':pin,'name':m.CFG['databaseName'],'read_only':False}
+  with patch.dict(os.environ,{'TATNET_API_KEY':'fixture'},clear=True),patch.dict(m.CFG,{'databaseId':pin}),patch.object(m,'http',return_value={'count':1,'data':[named]}),patch.object(Path,'read_bytes',return_value=b'changed'),patch.object(m.Admin,'sql') as sql:
+   with self.assertRaisesRegex(m.Failure,'checksum mismatch'):m.Admin()
+   sql.assert_not_called()
  def test_backup_main_without_restore_key(self):
   import sys
   with patch.dict(os.environ,{'TATNET_API_KEY':'fixture','MISSMAKI_STORAGE_KEY':'sb_secret_fixture'},clear=True),patch.dict(m.CFG,{'databaseId':'11111111-1111-4111-8111-111111111111'}),patch.object(m,'Admin'),patch.object(m,'backup') as mock,patch.object(sys,'argv',['run.py','backup']):

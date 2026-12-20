@@ -51,6 +51,14 @@ def rows(result):
         out.extend(dict(zip(cols,r)) for r in item.get('rows',[]))
     return out
 
+# Reviewed courier migration from the last successful production deployment.
+# Keep the digest explicit: a modified local migration must not authorize itself.
+BASELINE_015_SHA='1a8e8dea900cb2450690675d06fa88bdf9252f1ee7fee6cf9b686a58d1f2956e'
+BASELINE_SQL="""select public.phone_policy()->>'version' as phone,
+ features->>'version' as printing, features->>'courier' as courier,
+ (select sha256 from missmaki_maintenance.migrations where version=15) as courier_sha
+ from (select public.print_features() as features) as baseline"""
+
 class Admin:
     def __init__(self):
         token=os.environ.get('TATNET_API_KEY','')
@@ -60,13 +68,18 @@ class Admin:
         matches=[d for d in data.get('data',[]) if d.get('name')==CFG['databaseName']]
         if len(matches)!=1 or data.get('count',0)>200: raise Failure('Database identity is ambiguous')
         d=matches[0]
-        if CFG.get('databaseId') and d['id']!=CFG['databaseId']:raise Failure('Pinned database identity mismatch')
+        pinned=CFG.get('databaseId')
+        if not pinned or d.get('id')!=pinned:raise Failure('Pinned database identity mismatch')
         if d.get('read_only'): raise Failure('Database is read-only')
         self.id=d['id']
         if not re.fullmatch(r'[a-fA-F0-9-]{36}',self.id): raise Failure('Unexpected database ID')
         # Known installed policy markers bind this deployment to the existing MissMaki schema.
-        found=self.sql("select public.phone_policy()->>'version' phone,public.print_features()->>'version' printing",False)[0]
-        if found!={'phone':'10','printing':'12'}: raise Failure('Unexpected database baseline')
+        courier=ROOT/'supabase/migrations/015_courier_print.sql'
+        if hashlib.sha256(courier.read_bytes()).hexdigest()!=BASELINE_015_SHA:
+            raise Failure('Reviewed courier migration checksum mismatch')
+        found=self.sql(BASELINE_SQL,False)
+        if found!=[{'phone':'10','printing':'15','courier':'true','courier_sha':BASELINE_015_SHA}]:
+            raise Failure('Unexpected database baseline')
     def sql(self,sql,write=False):
         if len(sql)>100000: raise Failure('SQL exceeds documented TatNet limit')
         return rows(http(CFG['api']+'/supabase/'+self.id+('/sql' if write else '/query'),method='POST',payload={'sql':sql,'timeout_ms':30000,'max_rows':1000},headers=self.headers))
