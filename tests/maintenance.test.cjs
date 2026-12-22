@@ -53,3 +53,23 @@ test('backup storage policy remains private even if old policies permit all auth
  for(const role of ['anon','authenticated']){await db.exec('set role '+role);assert.deepEqual((await db.query('select bucket_id from storage.objects')).rows,[{bucket_id:'old-public-menu'}]);await db.exec('reset role');}
  }finally{await db.close();}
 });
+test('live-shaped courier schema passes metadata-only guard in a read-only transaction',async()=>{
+ const db=new PGlite();try{
+  await db.exec("create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key);create function auth.uid() returns uuid language sql stable as $$select null::uuid$$;create publication supabase_realtime;create schema cron;create function cron.schedule(text,text,text) returns bigint language sql as $$select 1::bigint$$;");
+  for(const name of ['001_kitchen','002_catalog','004_review_moderation_idempotency','005_submission_budgets','007_backup_and_test_records','008_pickup_cells','009_optional_pickup_contacts','010_flexible_phone','011_gifts_printing','012_print_recovery']){
+   await db.exec(fs.readFileSync('supabase/migrations/'+name+'.sql','utf8'));
+  }
+  await db.exec(fs.readFileSync('scripts/maintenance/bootstrap.sql','utf8'));
+  const r=spawnSync('python3',['-c',"import sys,json;sys.path.insert(0,'scripts/maintenance');from run import BASELINE_SQL,BASELINE_015_SHA,migration_body,ROOT;print(json.dumps([BASELINE_SQL,BASELINE_015_SHA,migration_body((ROOT/'supabase/migrations/015_courier_print.sql').read_text())]))"],{encoding:'utf8'});
+  assert.equal(r.status,0,r.stderr);const [probe,digest,migration]=JSON.parse(r.stdout);
+  const old=()=>db.query(probe);
+  assert.deepEqual((await old()).rows,[{phone:'10',printing:'12',courier:null,courier_sha:null}]);
+  for(const v of [13,14])await db.query('select missmaki_maintenance.apply($1,$2,$3)',[v,'a'.repeat(64),'select 1']);
+  await db.query('select missmaki_maintenance.apply($1,$2,$3)',[15,digest,migration]);
+  await db.exec('begin read only');
+  assert.deepEqual((await db.query(probe)).rows,[{phone:'10',printing:'15',courier:'true',courier_sha:digest}]);
+  await db.exec('rollback');
+  assert.deepEqual((await db.query('select count(*)::int as n from public.orders')).rows,[{n:0}]);
+  await db.exec('set role anon');await assert.rejects(db.query(probe),/permission denied/);
+ }finally{await db.close();}
+});

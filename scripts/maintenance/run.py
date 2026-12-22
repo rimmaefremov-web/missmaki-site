@@ -51,6 +51,14 @@ def rows(result):
         out.extend(dict(zip(cols,r)) for r in item.get('rows',[]))
     return out
 
+# Reviewed courier migration from the last successful production deployment.
+# Keep the digest explicit: a modified local migration must not authorize itself.
+BASELINE_015_SHA='1a8e8dea900cb2450690675d06fa88bdf9252f1ee7fee6cf9b686a58d1f2956e'
+BASELINE_SQL="""select public.phone_policy()->>'version' as phone,
+ features->>'version' as printing, features->>'courier' as courier,
+ (select sha256 from missmaki_maintenance.migrations where version=15) as courier_sha
+ from (select public.print_features() as features) as baseline"""
+
 class Admin:
     def __init__(self):
         token=os.environ.get('TATNET_API_KEY','')
@@ -60,13 +68,18 @@ class Admin:
         matches=[d for d in data.get('data',[]) if d.get('name')==CFG['databaseName']]
         if len(matches)!=1 or data.get('count',0)>200: raise Failure('Database identity is ambiguous')
         d=matches[0]
-        if CFG.get('databaseId') and d['id']!=CFG['databaseId']:raise Failure('Pinned database identity mismatch')
+        pinned=CFG.get('databaseId')
+        if not pinned or d.get('id')!=pinned:raise Failure('Pinned database identity mismatch')
         if d.get('read_only'): raise Failure('Database is read-only')
         self.id=d['id']
         if not re.fullmatch(r'[a-fA-F0-9-]{36}',self.id): raise Failure('Unexpected database ID')
         # Known installed policy markers bind this deployment to the existing MissMaki schema.
-        found=self.sql("select public.phone_policy()->>'version' phone,public.print_features()->>'version' printing",False)[0]
-        if found!={'phone':'10','printing':'12'}: raise Failure('Unexpected database baseline')
+        courier=ROOT/'supabase/migrations/015_courier_print.sql'
+        if hashlib.sha256(courier.read_bytes()).hexdigest()!=BASELINE_015_SHA:
+            raise Failure('Reviewed courier migration checksum mismatch')
+        found=self.sql(BASELINE_SQL,False)
+        if found!=[{'phone':'10','printing':'15','courier':'true','courier_sha':BASELINE_015_SHA}]:
+            raise Failure('Unexpected database baseline')
     def sql(self,sql,write=False):
         if len(sql)>100000: raise Failure('SQL exceeds documented TatNet limit')
         return rows(http(CFG['api']+'/supabase/'+self.id+('/sql' if write else '/query'),method='POST',payload={'sql':sql,'timeout_ms':30000,'max_rows':1000},headers=self.headers))
@@ -163,6 +176,9 @@ def main():
     if args.mode=='backup':return
     admin.sql((ROOT/'scripts/maintenance/bootstrap.sql').read_text(),True)
     for item in CFG['migrations']:
+        if item['version']==16 and not admin.sql('select version from missmaki_maintenance.migrations where version=16'):
+            booked=admin.sql("select count(*)::text booked from public.orders where timing='preorder' and requested_date in (date '2027-01-01',date '2027-01-02') and status in ('new','accepted') and not is_test")
+            if booked!=[{'booked':'0'}]:raise Failure('Existing holiday preorders need owner review; no holiday change applied')
         result=admin.apply(item);print('Migration',item['version'],result[0]['state'])
     final=admin.sql("select (public.preorder_schedule(null)->>'leadMinutes') minutes")
     if final!=[{'minutes':'120'}]:raise Failure('Post-migration check failed')
@@ -176,8 +192,9 @@ def main():
         state=admin.sql("select (public.print_features()->>'courier')::text ready, (not has_function_privilege('anon','public.print_courier(uuid,uuid)','execute') and not has_function_privilege('anon','public.print_claim_v2(uuid,uuid,boolean)','execute') and not has_function_privilege('authenticated','missmaki_guard.claim_print_job(uuid,uuid,boolean,boolean)','execute'))::text restricted")
         if state!=[{'ready':'true','restricted':'true'}]:raise Failure('Courier print API verification failed')
         print('Courier print API and restricted access verified without creating orders')
-    from install_push import install
-    install(admin,http,CFG,ROOT,Failure,literal)
+    if any(item['version']==16 for item in CFG['migrations']):
+        if admin.sql((ROOT/'scripts/maintenance/verify-new-year.sql').read_text())!=[{'ready':'true'}]:raise Failure('Holiday verification failed')
+        print('New Year dates and insert-only guard verified without creating orders')
     print('Server policy verified; frontend deployment may proceed')
 if __name__=='__main__':
     try:main()

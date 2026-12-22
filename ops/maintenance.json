@@ -3,7 +3,7 @@
   "projectUrl": "https://2588c524eb7f233257b387ea5e616384.supa.tatnet.cloud",
   "databaseName": "MissMaki-test",
   "bucket": "missmaki-private-backups",
-  "baseline": 12,
+  "baseline": 15,
   "keepBackups": 7,
   "migrations": [
     {
@@ -17,6 +17,10 @@
     {
       "version": 15,
       "path": "supabase/migrations/015_courier_print.sql"
+    },
+    {
+      "version": 16,
+      "path": "supabase/migrations/016_new_year_closure.sql"
     }
   ],
   "databaseId": "48a34245-9af9-4dd0-9260-c27e0fbf146d"
