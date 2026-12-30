@@ -99,7 +99,10 @@
  const link=document.createElement('a');link.href='cookies.html';link.textContent='Подробнее';text.append(link);panel.append(text);
  function button(label,fn){const n=document.createElement('button');n.type='button';n.textContent=label;n.style.cssText='font:inherit;padding:10px 14px;margin:5px;border:1px solid #bbb;border-radius:10px;background:#fff;color:#222';n.onclick=()=>safe(fn);return n;}
  panel.append(button('Разрешить аналитику',()=>decide('accepted')),button('Без аналитики',()=>decide('rejected')));
- note=document.createElement('p');note.setAttribute('role','status');area.append(panel,button('Настроить аналитические cookies',()=>panel.hidden=!panel.hidden),note);footer.append(area);
+ note=document.createElement('p');note.setAttribute('role','status');area.append(button('Настроить аналитические cookies',()=>{panel.hidden=!panel.hidden;if(!panel.hidden)panel.scrollIntoView({block:'nearest'});}),note);footer.append(area);
+ const header=document.querySelector('body > header');
+ const prompt=document.createElement('div');prompt.style.cssText='max-width:780px;margin:0 auto;padding:0 14px;text-align:center;font-size:13px;line-height:1.5';
+ prompt.append(panel);if(header)header.after(prompt);else area.prepend(panel);
  document.getElementById('order')?.addEventListener('focusin',formBegin);document.getElementById('send')?.addEventListener('click',formBegin);
  window.addEventListener('storage',event=>{if(event.key!==key)return;safe(()=>{const s=JSON.parse(event.newValue||'null');allowed=s?.value==='accepted'&&Date.now()-s.at<age;panel.hidden=true;if(allowed)enable();else{active=false;observer?.disconnect();window.ym?.(counter,'destruct');}});});
  safe(()=>{const s=JSON.parse(localStorage.getItem(key));if(s&&Date.now()-s.at>=0&&Date.now()-s.at<age){allowed=s.value==='accepted';panel.hidden=true;if(allowed)enable();}});
